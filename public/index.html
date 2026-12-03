@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paper Scalp Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070b14;--panel:#0c1220;--panel2:#101828;--line:#1c2638;--line2:#26324a;--ink:#d9e2f2;--dim:#7d8aa3;--blue:#0058F8;--blue2:#3d84ff;--gold:#F8B800;--up:#20c578;--dn:#f0435a;--mono:'JetBrains Mono',ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:450 13px/1.45 Inter,system-ui,sans-serif}
+.num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.dn{color:var(--dn)}.dim{color:var(--dim)}.gold{color:var(--gold)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:10px max(16px,2vw);background:#060a12;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em}
+.logo{width:30px;height:30px;border-radius:5px;background:var(--blue);display:grid;place-items:center;font:700 12px var(--mono);color:#fff}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;font:600 11px Inter;border:1px solid var(--line2)}
+.pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.paper{color:#1a1300;background:var(--gold);border-color:var(--gold)}
+.pill.ok{color:var(--up)}.pill.bad{color:var(--dn)}
+.tick{display:flex;flex-direction:column;line-height:1.2}.tick b{font:600 10px Inter;color:var(--dim)}.tick span{font:600 14px var(--mono)}
+.hdr-r{margin-left:auto;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.clock{font:700 17px var(--mono)}
+.tape{overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);background:#09101c;font:500 11px var(--mono);color:var(--dim);height:24px;display:flex;align-items:center}
+.tape .lbl{background:var(--dn);color:#fff;padding:0 10px;height:100%;display:flex;align-items:center;font-weight:700;flex:none}
+.tape .run{display:inline-block;padding-left:100%;animation:tape 90s linear infinite}
+@keyframes tape{to{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){.tape .run{animation:none;padding-left:12px}}
+main{padding:12px max(16px,2vw) 32px;display:grid;gap:12px}
+.row{display:grid;gap:12px}
+.r1{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.5fr)}
+.r3{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+.r4{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}
+.r5{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media(max-width:1100px){.r1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.r1>.wallet{grid-column:1/-1}}
+@media(max-width:760px){.r1,.r3,.r4,.r5{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:5px;display:flex;flex-direction:column}
+.ph{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font:700 11px Inter;letter-spacing:.06em;text-transform:uppercase}
+.ph::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--blue2)}
+.ph .r{margin-left:auto;font:500 11px var(--mono);letter-spacing:0;text-transform:none;color:var(--dim)}
+.pb{padding:12px;flex:1}
+.big{font:700 clamp(30px,3.4vw,44px)/1 var(--mono);letter-spacing:-.02em}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin-top:14px}
+.kv div b{display:block;font:600 10px Inter;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.kv div span{font:600 15px var(--mono)}
+.fig{position:relative;height:220px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font:500 11px var(--mono);color:var(--dim);margin-bottom:6px}
+.legend i{display:inline-block;width:10px;height:2px;vertical-align:middle;margin-right:4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:12px;cursor:pointer;position:relative}
+.card.sel{border-color:var(--blue);box-shadow:inset 3px 0 0 var(--blue)}
+.card h3{margin:0 0 8px;font:700 14px Inter;display:flex;align-items:center;gap:8px}
+.card h3 .num{margin-left:auto;font-size:13px}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-bottom:10px}.bar i{display:block;height:100%;background:var(--gold)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12px}
+.grid2 b{font-weight:500;color:var(--dim)}.grid2 span{font-family:var(--mono);text-align:right}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.side{border:1px solid var(--line2);border-radius:4px;padding:6px 8px}
+.side b{font:700 11px Inter}.side div{display:flex;justify-content:space-between;font:500 12px var(--mono)}
+.side.hot{border-color:var(--up);background:color-mix(in oklab,var(--up) 10%,transparent)}
+.fair{font:700 26px var(--mono);color:var(--blue2)}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{position:sticky;top:0;background:var(--panel2);text-align:left;font:600 10px Inter;text-transform:uppercase;letter-spacing:.04em;color:var(--dim);padding:8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);font-family:var(--mono);white-space:nowrap}
+tr:hover td{background:#111a2b}
+.tag{display:inline-block;padding:1px 6px;border-radius:3px;font:700 10px Inter}
+.tag.up{background:color-mix(in oklab,var(--up) 22%,transparent)}.tag.dn{background:color-mix(in oklab,var(--dn) 22%,transparent)}
+.tag.open{color:var(--gold);background:color-mix(in oklab,var(--gold) 18%,transparent)}
+.log{font:500 12px var(--mono);max-height:340px;overflow:auto}
+.log div{display:grid;grid-template-columns:70px 60px 1fr;gap:8px;padding:5px 12px;border-bottom:1px solid var(--line)}
+.log .t-fill{color:var(--up)}.log .t-signal{color:var(--blue2)}.log .t-miss{color:var(--dim)}.log .t-settle{color:var(--gold)}.log .t-block{color:#b48cff}.log .t-risk,.log .t-admin{color:var(--dn)}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font:600 11px Inter;color:var(--dim)}
+input{height:37px;border-radius:4px;border:1px solid var(--line2);background:#070c16;color:var(--ink);padding:0 10px;font:500 14px var(--mono)}
+input:focus{outline:2px solid var(--blue);outline-offset:-1px}
+.btns{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+button{height:37px;padding:0 14px;border-radius:4px;border:1px solid var(--line2);background:var(--panel2);color:var(--ink);font:600 13px Inter;cursor:pointer}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+button.danger{border-color:var(--dn);color:var(--dn)}
+button:hover{filter:brightness(1.15)}
+.assets{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.assets label{flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:4px;padding:6px 10px;color:var(--ink)}
+.msg{grid-column:1/-1;font:500 12px var(--mono);min-height:16px}
+.verdict{padding:10px 12px;border-radius:4px;border:1px solid var(--line2);font:600 13px Inter;margin-bottom:10px}
+.empty{padding:24px;text-align:center;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">PB</div><div>Paper Scalp Desk<div class="dim mono" style="font:500 11px var(--mono)">polymarket · 5m up/down</div></div></div>
+  <span class="pill paper">PAPER · NO REAL ORDERS</span>
+  <span class="pill" id="botState"><i></i>—</span>
+  <div class="hdr-r">
+    <div id="spots" style="display:flex;gap:18px;flex-wrap:wrap"></div>
+    <span class="pill" id="feedSpot"><i></i>Spot</span>
+    <span class="pill" id="feedBook"><i></i>Book</span>
+    <div class="clock" id="clock">--:--:-- UTC</div>
+  </div>
+</header>
+<div class="tape"><div class="lbl">LIVE</div><div style="overflow:hidden;flex:1"><span class="run" id="tape"></span></div></div>
+<main>
+  <div class="row r1">
+    <section class="panel wallet">
+      <div class="ph">Paper wallet<span class="r" id="since"></span></div>
+      <div class="pb">
+        <div class="dim" style="font:600 10px Inter;text-transform:uppercase;letter-spacing:.04em">Realized PnL</div>
+        <div class="big" id="pnl">$0.00</div>
+        <div class="kv">
+          <div><b>Equity</b><span id="eq">—</span></div>
+          <div><b>Trades</b><span id="nTrades">—</span></div>
+          <div><b>Win rate</b><span id="wr">—</span></div>
+          <div><b>Avg / trade</b><span id="avg">—</span></div>
+          <div><b>Fees paid</b><span id="fees">—</span></div>
+          <div><b>t-stat</b><span id="tstat">—</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><span id="selTitle">Spot vs reference</span><span class="r" id="selLeft"></span></div>
+      <div class="pb"><div class="legend"><span><i style="background:#e8edf7"></i>spot</span><span><i style="background:var(--gold)"></i>reference</span></div><div class="fig"><canvas id="cSpot"></canvas></div></div>
+    </section>
+    <section class="panel">
+      <div class="ph">Model vs book<span class="r" id="selFair"></span></div>
+      <div class="pb"><div class="legend"><span><i style="background:var(--blue2)"></i>fair P(up)</span><span><i style="background:var(--up)"></i>up ask</span><span><i style="background:var(--dn)"></i>1 − down ask</span></div><div class="fig"><canvas id="cProb"></canvas></div></div>
+    </section>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="row r3">
+    <section class="panel">
+      <div class="ph">Edge orbit</div>
+      <div class="pb"><div class="fig" style="height:300px"><canvas id="cOrbit"></canvas></div></div>
+    </section>
+    <section class="panel">
+      <div class="ph">Model vs market accuracy<span class="r" id="calN"></span></div>
+      <div class="pb">
+        <div class="verdict" id="verdict">—</div>
+        <div class="row" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          <div><div class="legend"><span><i style="background:var(--blue2)"></i>actual up rate</span><span><i style="background:var(--dim)"></i>perfect</span></div><div class="fig" style="height:220px"><canvas id="cCal"></canvas></div></div>
+          <div class="kv" style="grid-template-columns:1fr 1fr;align-content:start;margin:0">
+            <div><b>Brier · model</b><span id="bm">—</span></div>
+            <div><b>Brier · market</b><span id="bk">—</span></div>
+            <div><b>Settled</b><span id="nSet">—</span></div>
+            <div><b>Open</b><span id="nOpen">—</span></div>
+            <div><b>Loss today</b><span id="lossToday">—</span></div>
+            <div><b>Loss limit</b><span id="lossLim">—</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="row r4">
+    <section class="panel">
+      <div class="ph">Paper fills<span class="r" id="posN"></span></div>
+      <div class="scroll" style="max-height:380px"><table><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Shares</th><th>Avg</th><th>Fair</th><th>Fee</th><th>T-left</th><th>Status</th><th>PnL</th></tr></thead><tbody id="pos"></tbody></table></div>
+    </section>
+    <section class="panel">
+      <div class="ph">Decision trace</div>
+      <div class="log" id="log"></div>
+    </section>
+  </div>
+  <div class="row r5">
+    <section class="panel">
+      <div class="ph">Equity curve</div>
+      <div class="pb"><div class="fig" style="height:240px"><canvas id="cEq"></canvas></div></div>
+    </section>
+    <section class="panel">
+      <div class="ph">Admin<span class="r" id="adminState">locked</span></div>
+      <div class="pb">
+        <form id="admin">
+          <label style="grid-column:1/-1">Admin token<input id="token" type="password" autocomplete="off"></label>
+          <div class="assets" id="assetBox"></div>
+          <div class="assets"><label><input type="checkbox" id="oneSide" style="height:auto">One side per market</label></div>
+          <label>Stake per fill ($)<input id="stakeUsd" inputmode="decimal"></label>
+          <label>Max per market ($)<input id="maxPerMarketUsd" inputmode="decimal"></label>
+          <label>Min edge ($/share)<input id="minEdge" inputmode="decimal"></label>
+          <label>Fill delay (ms)<input id="fillDelayMs" inputmode="numeric"></label>
+          <label>Min secs left<input id="minSecondsLeft" inputmode="numeric"></label>
+          <label>Max secs left<input id="maxSecondsLeft" inputmode="numeric"></label>
+          <label>Basis noise (bps)<input id="basisBps" inputmode="decimal"></label>
+          <label>Daily loss limit ($)<input id="dailyLossLimit" inputmode="decimal"></label>
+          <label>Starting balance ($)<input id="startingBalance" inputmode="decimal"></label>
+          <label>Vol floor (bps/s)<input id="volFloorBps" inputmode="decimal"></label>
+          <div class="btns">
+            <button class="primary" type="submit">Save settings</button>
+            <button type="button" id="killBtn">Stop bot</button>
+            <button type="button" class="danger" id="resetBtn">Reset paper account</button>
+          </div>
+          <div class="msg" id="msg"></div>
+        </form>
+      </div>
+    </section>
+  </div>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v, sign) => v == null ? '—' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toFixed(2);
+const pct = (v) => v == null ? '—' : (v * 100).toFixed(1) + '%';
+const cents = (v) => v == null ? '—' : (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '¢';
+const px = (v) => v == null ? '—' : v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : v >= 10 ? v.toFixed(3) : v.toFixed(4);
+const hms = (t) => new Date(t).toISOString().slice(11, 19);
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let D = null, sel = null, formFilled = false, token = '';
+try { token = localStorage.getItem('pb-token') || ''; } catch {}
+$('token').value = token;
+
+function canvas(id) {
+  const c = $(id), r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) { c.width = r.width * dpr; c.height = r.height * dpr; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height);
+  return { g, W: r.width, H: r.height };
+}
+function axes(g, W, H, pad, y0, y1, fmt, x0, x1) {
+  g.strokeStyle = css('--line'); g.fillStyle = css('--dim'); g.font = '11px JetBrains Mono'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = y0 + (y1 - y0) * i / 4, y = pad.t + (H - pad.t - pad.b) * (1 - i / 4);
+    g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke();
+    g.fillText(fmt(v), W - pad.r + 6, y + 4);
+  }
+  return { X: (x) => pad.l + (W - pad.l - pad.r) * (x - x0) / (x1 - x0 || 1), Y: (y) => pad.t + (H - pad.t - pad.b) * (1 - (y - y0) / (y1 - y0 || 1)) };
+}
+function line(g, pts, X, Y, color, w = 1.6) {
+  g.strokeStyle = color; g.lineWidth = w; g.beginPath(); let on = false;
+  for (const [x, y] of pts) { if (y == null) { on = false; continue; } on ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)); on = true; }
+  g.stroke();
+}
+
+function drawSel() {
+  const m = D.live.find((x) => x.slug === sel);
+  const a = canvas('cSpot'), b = canvas('cProb');
+  if (!m || !m.series.length) { $('selTitle').textContent = 'Spot vs reference'; return; }
+  $('selTitle').textContent = `${m.asset.toUpperCase()} spot vs reference`;
+  $('selLeft').textContent = m.live ? `${Math.max(0, m.live.left).toFixed(0)}s left` : '';
+  $('selFair').textContent = m.live ? `fair ${m.live.fair.toFixed(3)}` : '';
+  const s = m.series, pad = { l: 8, r: 86, t: 8, b: 18 };
+  let lo = Math.min(m.ref || Infinity, ...s.map((r) => r[1])), hi = Math.max(m.ref || 0, ...s.map((r) => r[1]));
+  const span = (hi - lo) || lo * 1e-4; lo -= span * .15; hi += span * .15;
+  let { X, Y } = axes(a.g, a.W, a.H, pad, lo, hi, px, m.start, m.end);
+  if (m.ref) { a.g.setLineDash([4, 4]); line(a.g, [[m.start, m.ref], [m.end, m.ref]], X, Y, css('--gold'), 1.2); a.g.setLineDash([]); }
+  const last = s[s.length - 1];
+  a.g.fillStyle = last[1] >= m.ref ? 'rgba(32,197,120,.10)' : 'rgba(240,67,90,.10)';
+  a.g.fillRect(X(m.end - 60), pad.t, X(m.end) - X(m.end - 60), a.H - pad.t - pad.b);
+  line(a.g, s.map((r) => [r[0], r[1]]), X, Y, '#e8edf7');
+  ({ X, Y } = axes(b.g, b.W, b.H, pad, 0, 1, (v) => v.toFixed(2), m.start, m.end));
+  line(b.g, s.map((r) => [r[0], r[4]]), X, Y, css('--up'), 1.2);
+  line(b.g, s.map((r) => [r[0], r[6] == null ? null : 1 - r[6]]), X, Y, css('--dn'), 1.2);
+  line(b.g, s.map((r) => [r[0], r[2]]), X, Y, css('--blue2'), 2);
+}
+
+function drawOrbit() {
+  const { g, W, H } = canvas('cOrbit'); const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 22;
+  g.strokeStyle = css('--line2'); g.lineWidth = 1;
+  for (const f of [1, .66, .33]) { g.beginPath(); g.arc(cx, cy, R * f, 0, Math.PI * 2); g.stroke(); }
+  g.fillStyle = css('--dim'); g.font = '10px JetBrains Mono'; g.textAlign = 'center';
+  ['300s', '200s', '100s'].forEach((t, i) => g.fillText(t, cx, cy - R * [1, .66, .33][i] - 4));
+  const t = Date.now() / 1000;
+  D.live.forEach((m, i) => {
+    if (!m.live) return;
+    const e = Math.max(m.live.edgeUp ?? -1, m.live.edgeDn ?? -1);
+    const r = R * Math.max(0.05, m.live.left / 300), ang = (i / D.live.length) * Math.PI * 2 - Math.PI / 2 + t * 0.05;
+    const x = cx + r * Math.cos(ang), y = cy + r * Math.sin(ang);
+    const hot = e >= D.config.minEdge, col = hot ? css('--up') : e > 0 ? css('--gold') : css('--dim');
+    g.strokeStyle = col; g.globalAlpha = .35; g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = col; g.beginPath(); g.arc(x, y, hot ? 8 : 5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = css('--ink'); g.font = '600 11px Inter'; g.fillText(`${m.asset.toUpperCase()} ${cents(e)}`, x, y - 12);
+  });
+  g.fillStyle = css('--blue'); g.beginPath(); g.arc(cx, cy, 4, 0, Math.PI * 2); g.fill();
+}
+
+function drawCal() {
+  const { g, W, H } = canvas('cCal'); const pad = { l: 8, r: 40, t: 8, b: 18 };
+  const { X, Y } = axes(g, W, H, pad, 0, 1, (v) => v.toFixed(1), 0, 1);
+  g.setLineDash([3, 4]); line(g, [[0, 0], [1, 1]], X, Y, css('--dim'), 1); g.setLineDash([]);
+  for (const b of D.stats.buckets) {
+    if (!b.n) continue;
+    g.fillStyle = css('--blue2'); g.beginPath(); g.arc(X(b.model), Y(b.hit), 3 + Math.min(8, Math.sqrt(b.n)), 0, Math.PI * 2); g.fill();
+  }
+}
+function drawEq() {
+  const { g, W, H } = canvas('cEq'); const e = D.equity; if (e.length < 2) return;
+  const pad = { l: 8, r: 70, t: 8, b: 18 }; const v = e.map((r) => r[1]);
+  let lo = Math.min(...v, D.config.startingBalance), hi = Math.max(...v, D.config.startingBalance); const sp = (hi - lo) || 1; lo -= sp * .1; hi += sp * .1;
+  const { X, Y } = axes(g, W, H, pad, lo, hi, (x) => '$' + x.toFixed(0), e[0][0], e[e.length - 1][0]);
+  g.setLineDash([3, 4]); line(g, [[e[0][0], D.config.startingBalance], [e[e.length - 1][0], D.config.startingBalance]], X, Y, css('--dim'), 1); g.setLineDash([]);
+  line(g, e, X, Y, v[v.length - 1] >= D.config.startingBalance ? css('--up') : css('--dn'), 2);
+}
+
+function render() {
+  const d = D, st = d.stats;
+  $('clock').textContent = hms(d.now) + ' UTC';
+  $('spots').innerHTML = Object.entries(d.spot).map(([k, v]) => `<div class="tick"><b>${esc(k.toUpperCase())}</b><span>${esc(px(v))}</span></div>`).join('');
+  const f = (el, ok, lbl) => { el.className = 'pill ' + (ok ? 'ok' : 'bad'); el.innerHTML = `<i></i>${lbl}`; };
+  f($('feedSpot'), d.feed.spot === 'up' && d.feed.spotAge < 10000, 'Spot');
+  f($('feedBook'), d.feed.book === 'up' && d.feed.bookAge < 30000, 'Book');
+  f($('botState'), !d.config.killed, d.config.killed ? 'Stopped' : 'Running');
+  $('killBtn').textContent = d.config.killed ? 'Start bot' : 'Stop bot';
+  const a = d.account;
+  $('pnl').textContent = money(a.realized, true); $('pnl').className = 'big ' + (a.realized >= 0 ? 'up' : 'dn');
+  $('since').textContent = 'since ' + new Date(a.startedAt).toISOString().slice(0, 16).replace('T', ' ');
+  $('eq').textContent = money(a.equity); $('nTrades').textContent = st.trades; $('wr').textContent = pct(st.winRate);
+  $('avg').textContent = money(st.avgPnl, true); $('fees').textContent = money(a.fees); $('tstat').textContent = st.tStat == null ? '—' : st.tStat.toFixed(2);
+  $('bm').textContent = st.brierModel == null ? '—' : st.brierModel.toFixed(4); $('bk').textContent = st.brierMarket == null ? '—' : st.brierMarket.toFixed(4);
+  $('nSet').textContent = st.settled; $('nOpen').textContent = st.open; $('lossToday').textContent = money(Math.max(0, st.todayLoss)); $('lossLim').textContent = money(d.config.dailyLossLimit);
+  $('calN').textContent = `${st.calN} windows · T−${d.config.calibrationAt}s`;
+  const v = $('verdict');
+  if (st.calN < 200 || st.settled < 100) { v.className = 'verdict gold'; v.textContent = `Not enough data · ${st.calN}/200 windows · ${st.settled}/100 settled fills`; }
+  else if (st.brierModel < st.brierMarket && st.tStat > 2) { v.className = 'verdict up'; v.textContent = 'Model beats market and PnL is significant'; }
+  else { v.className = 'verdict dn'; v.textContent = 'No proven edge'; }
+
+  if (!sel || !d.live.find((m) => m.slug === sel)) sel = d.live[0]?.slug || null;
+  $('cards').innerHTML = d.live.length ? d.live.map((m) => {
+    const L = m.live || {}; const hotU = L.edgeUp >= d.config.minEdge, hotD = L.edgeDn >= d.config.minEdge;
+    const sp = d.spot[m.asset]; const dBps = m.ref && sp ? (sp / m.ref - 1) * 1e4 : null;
+    return `<div class="card ${m.slug === sel ? 'sel' : ''}" data-slug="${esc(m.slug)}">
+      <h3>${esc(m.asset.toUpperCase())} 5M <span class="num ${L.left < 60 ? 'dn' : 'dim'}">${L.left != null ? Math.max(0, L.left).toFixed(0) + 's' : '—'}</span></h3>
+      <div class="bar"><i style="width:${L.left != null ? (100 - L.left / 3).toFixed(1) : 0}%"></i></div>
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:8px"><div><div class="dim" style="font-size:11px">Fair P(up)</div><div class="fair">${L.fair != null ? L.fair.toFixed(3) : (m.ref === 0 ? 'no ref' : '—')}</div></div>
+      <div class="grid2" style="width:58%"><b>Ref</b><span>${esc(px(m.ref || null))}</span><b>Spot</b><span>${esc(px(sp))}</span><b>Δ</b><span class="${dBps >= 0 ? 'up' : 'dn'}">${dBps == null ? '—' : dBps.toFixed(1) + 'bp'}</span><b>Fee</b><span>${(m.feeRate * 100).toFixed(0)}%·p(1−p)</span></div></div>
+      <div class="sides">
+        <div class="side ${hotU ? 'hot' : ''}"><b class="up">UP</b><div><span class="dim">bid/ask</span><span>${L.up?.bid ?? '—'}/${L.up?.ask ?? '—'}</span></div><div><span class="dim">edge</span><span class="${L.edgeUp > 0 ? 'up' : 'dn'}">${cents(L.edgeUp)}</span></div></div>
+        <div class="side ${hotD ? 'hot' : ''}"><b class="dn">DOWN</b><div><span class="dim">bid/ask</span><span>${L.dn?.bid ?? '—'}/${L.dn?.ask ?? '—'}</span></div><div><span class="dim">edge</span><span class="${L.edgeDn > 0 ? 'up' : 'dn'}">${cents(L.edgeDn)}</span></div></div>
+      </div></div>`;
+  }).join('') : '<div class="panel empty">Waiting for live markets</div>';
+
+  $('posN').textContent = `${d.positions.length} shown`;
+  $('pos').innerHTML = d.positions.length ? d.positions.map((p) => `<tr><td>${hms(p.t)}</td><td>${esc(p.asset.toUpperCase())} ${esc(p.slug.slice(-10))}</td>
+    <td><span class="tag ${p.side === 'up' ? 'up' : 'dn'}">${p.side === 'up' ? 'UP' : 'DOWN'}</span></td><td>${p.shares.toFixed(1)}</td><td>${p.avg.toFixed(3)}</td><td>${p.fairAtFill.toFixed(3)}</td>
+    <td>${p.fee.toFixed(3)}</td><td>${p.secondsLeft}s</td><td>${p.settled ? (p.won ? '<span class="tag up">WON</span>' : '<span class="tag dn">LOST</span>') : '<span class="tag open">OPEN</span>'}</td>
+    <td class="${p.pnl > 0 ? 'up' : p.pnl < 0 ? 'dn' : ''}">${p.settled ? money(p.pnl, true) : '—'}</td></tr>`).join('') : '<tr><td colspan="10" class="empty">No paper fills yet</td></tr>';
+  $('log').innerHTML = d.decisions.length ? d.decisions.map((x) => `<div class="t-${esc(x.type)}"><span class="dim">${hms(x.t)}</span><span>${esc(x.type.toUpperCase())}</span><span>${esc(x.msg)}</span></div>`).join('') : '<div class="empty" style="display:block">No decisions yet</div>';
+  $('tape').textContent = d.decisions.slice(0, 25).map((x) => `${hms(x.t)} ${x.type.toUpperCase()} ${x.msg}`).join('   ·   ') || 'waiting for signals';
+
+  if (!formFilled) {
+    for (const k of ['stakeUsd', 'maxPerMarketUsd', 'minEdge', 'fillDelayMs', 'minSecondsLeft', 'maxSecondsLeft', 'basisBps', 'dailyLossLimit', 'startingBalance', 'volFloorBps']) $(k).value = d.config[k];
+    $('assetBox').innerHTML = ['btc', 'eth', 'sol', 'xrp'].map((a) => `<label><input type="checkbox" value="${a}" ${d.config.assets.includes(a) ? 'checked' : ''} style="height:auto">${a.toUpperCase()}</label>`).join('');
+    $('oneSide').checked = d.config.oneSidePerMarket !== false;
+    formFilled = true;
+  }
+  drawSel(); drawOrbit(); drawCal(); drawEq();
+}
+
+$('cards').addEventListener('click', (e) => { const c = e.target.closest('.card'); if (c) { sel = c.dataset.slug; render(); } });
+async function admin(action, body) {
+  token = $('token').value.trim(); try { localStorage.setItem('pb-token', token); } catch {}
+  const r = await fetch('/api/admin/' + action, { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-token': token }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({}));
+  $('msg').textContent = r.ok ? 'Saved' : (j.error || 'Failed'); $('msg').className = 'msg ' + (r.ok ? 'up' : 'dn');
+  $('adminState').textContent = r.ok ? 'unlocked' : 'locked';
+  return r.ok;
+}
+$('admin').addEventListener('submit', (e) => {
+  e.preventDefault(); const body = {};
+  for (const k of ['stakeUsd', 'maxPerMarketUsd', 'minEdge', 'fillDelayMs', 'minSecondsLeft', 'maxSecondsLeft', 'basisBps', 'dailyLossLimit', 'startingBalance', 'volFloorBps']) body[k] = $(k).value;
+  body.oneSidePerMarket = $('oneSide').checked;
+  body.assets = [...document.querySelectorAll('#assetBox input:checked')].map((i) => i.value);
+  admin('config', body);
+});
+$('killBtn').addEventListener('click', () => admin('kill', { killed: !D.config.killed }));
+let armed = 0;
+$('resetBtn').addEventListener('click', () => {
+  if (Date.now() - armed > 4000) { armed = Date.now(); $('resetBtn').textContent = 'Click again to confirm'; setTimeout(() => $('resetBtn').textContent = 'Reset paper account', 4000); return; }
+  armed = 0; $('resetBtn').textContent = 'Reset paper account'; admin('reset').then((ok) => { if (ok) formFilled = false; });
+});
+
+function connect() {
+  const es = new EventSource('/api/stream');
+  es.onmessage = (e) => { try { D = JSON.parse(e.data); render(); } catch (err) { console.error(err); } };
+  es.onerror = () => { $('feedSpot').className = 'pill bad'; };
+}
+connect();
+addEventListener('resize', () => D && render());
+}
+</script>
+</body>
+</html>

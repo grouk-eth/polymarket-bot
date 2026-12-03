@@ -1,0 +1,9 @@
+{
+  "name": "polymarket-paper-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Paper-trading bot and live dashboard for Polymarket 5-minute crypto Up/Down markets",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22" }
+}
