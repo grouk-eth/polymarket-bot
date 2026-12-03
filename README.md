@@ -21,7 +21,12 @@ State (account, fills, calibration) is saved to `data/state.json` and survives r
 
 ## Deploy on a VPS
 
-The engine keeps websockets open and ticks every second, so it needs an always-on process.
+**Easiest (no terminal):** create a Hetzner Ubuntu 24.04 server and paste `deploy/hetzner-setup.sh` into
+"Cloud config" after setting `ADMIN_TOKEN` and `GITHUB_TOKEN` (fine-grained, this repo only, Contents: read-only).
+It installs Node, Caddy (HTTPS on `<ip-with-dashes>.sslip.io`), a systemd service, a firewall, and a timer that pulls
+new commits from `main` every 5 minutes. Setup log: `/var/log/paperbot-setup.log`.
+
+**Manual:** the engine keeps websockets open and ticks every second, so it needs an always-on process.
 Vercel and Supabase functions are short-lived and cannot host it. Any small Linux VM works (1 vCPU, 512 MB+).
 
 ```bash
