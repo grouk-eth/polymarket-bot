@@ -314,8 +314,8 @@ const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n)
 const SYMS = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD'];
 const DEC = { EURUSD: 5, GBPUSD: 5, USDJPY: 3, XAUUSD: 2, BTCUSD: 2, ETHUSD: 2 };
 const PIP = { EURUSD: 1e-4, GBPUSD: 1e-4, USDJPY: 0.01, XAUUSD: 0.1, BTCUSD: 1, ETHUSD: 0.1 };
-const SC = { trend: '--cy', london: '--gold', meanrev: '--vio', scalp: '--up', trendfix: '--dn', mom5: '--cy', mom15: '--gold', mom30: '--vio', tsmom60: '--cy', tsmom120: '--blue2', fixpre: '--gold', fixpost: '--vio', ctl10: '--dim', ctl13: '--dim', ctl19: '--dim' };
-const SN = { trend: 'TREND', london: 'LONDON', meanrev: 'MEANREV', scalp: 'SCALP 1M', trendfix: 'TREND 50/100', mom5: 'BREAKOUT 5M', mom15: 'BREAKOUT 15M', mom30: 'BREAKOUT 30M', tsmom60: 'DAILY TREND 60D', tsmom120: 'DAILY TREND 120D', fixpre: 'FIX PRE 4PM', fixpost: 'FIX POST 4PM', ctl10: 'CONTROL 10:30', ctl13: 'CONTROL 13:30', ctl19: 'CONTROL 19:30' };
+const SC = { trend: '--cy', london: '--gold', meanrev: '--vio', scalp: '--up', trendfix: '--dn', mom5: '--cy', mom15: '--gold', mom30: '--vio', tsmom60: '--cy', tsmom120: '--blue2', fixpre: '--gold', fixpost: '--vio', ctl10: '--dim', ctl13: '--dim', ctl19: '--dim', sweep5: '--cy', sweep15: '--cy', fvg5: '--gold', fvg15: '--gold', ob5: '--vio', ob15: '--vio' };
+const SN = { trend: 'TREND', london: 'LONDON', meanrev: 'MEANREV', scalp: 'SCALP 1M', trendfix: 'TREND 50/100', mom5: 'BREAKOUT 5M', mom15: 'BREAKOUT 15M', mom30: 'BREAKOUT 30M', tsmom60: 'DAILY TREND 60D', tsmom120: 'DAILY TREND 120D', fixpre: 'FIX PRE 4PM', fixpost: 'FIX POST 4PM', ctl10: 'CONTROL 10:30', ctl13: 'CONTROL 13:30', ctl19: 'CONTROL 19:30', sweep5: 'SWEEP 5M', sweep15: 'SWEEP 15M', fvg5: 'FVG 5M', fvg15: 'FVG 15M', ob5: 'ORDER BLOCK 5M', ob15: 'ORDER BLOCK 15M' };
 const UNIT = () => (/BTC|ETH/.test(SYM) ? 'USD' : 'PIP');
 const px = (s, v) => v == null || !isFinite(v) ? '—' : Number(v).toFixed(DEC[s]);
 const money = (v, sign) => v == null ? '—' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

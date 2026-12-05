@@ -186,8 +186,77 @@ function fixleg(pre, startMin, id, name) {
 }
 const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30), fixpre: fixleg(true), fixpost: fixleg(false),
   // CONTROL for the fix test: the same long-USD 28-minute trade at other London times. If these also win, the fix result is just a USD uptrend in the sample.
+  sweep5: smc('sweep', 5), sweep15: smc('sweep', 15), fvg5: smc('fvg', 5), fvg15: smc('fvg', 15), ob5: smc('ob', 5), ob15: smc('ob', 15),
   ctl10: fixleg(true, 10 * 60 + 30, 'ctl10', 'Control: long USD 10:30'), ctl13: fixleg(true, 13 * 60 + 30, 'ctl13', 'Control: long USD 13:30'), ctl19: fixleg(true, 19 * 60 + 30, 'ctl19', 'Control: long USD 19:30') };
 // Strategies the paper engine runs. Only what survived the research stays; the rest are stopped (their history stays visible).
 const PAPER = ['tsmom60', 'tsmom120'];
+
+// 9) Research only: three Smart-Money-Concepts ideas turned into mechanical rules (numbers fixed before any result, no tuning).
+// All on closed bars (mid prices), liquid hours only (07-17 UTC, crypto to 21), SL just beyond the zone/wick, TP = 2R, 48-bar time stop,
+// skip when spread+commission would exceed 25% of the stop. "Swing" = 5-bar fractal (confirmed two bars later).
+//  sweep: a bar wicks beyond the latest unused swing high/low but closes back inside, range >= 0.8 ATR -> trade the reversal.
+//  fvg:   3-bar gap (bar i low above bar i-2 high, or mirror) made by a middle bar with body >= 1 ATR; trade the first return into the gap
+//         within 20 bars (close back above the gap floor for longs), SL beyond the far edge of the gap.
+//  ob:    displacement bar (body >= 1.5 ATR) that closes beyond the previous 10-bar high/low; the last opposite-colour bar before it
+//         (within 5 bars) is the order block; trade the first return into it within 30 bars, SL beyond the block.
+function smc(kind, tf) {
+  return (sym) => {
+    const atr = new ATR(14); const B = []; let n = 0; let cool = 0;
+    const hiS = [], loS = []; const zones = [];
+    const hrOK = (t) => { const h = new Date(t).getUTCHours(); return h >= 7 && h < (sym === 'BTCUSD' || sym === 'ETHUSD' ? 21 : 17); };
+    const sig = (side, entry, sl, a) => {
+      const d = Math.abs(entry - sl); if (!(d > 0.3 * a) || d > 4 * a) return null;
+      return { side, sl, tp: side === 'buy' ? entry + 2 * d : entry - 2 * d, maxBars: 48 * tf, maxCostFrac: 0.25 };
+    };
+    return {
+      id: kind + tf, name: `${{ sweep: 'Liquidity sweep', fvg: 'Fair value gap', ob: 'Order block' }[kind]} ${tf}m`, tf,
+      onBar(b) {
+        n++; const a = atr.push(b); B.push(b); if (B.length > 140) B.shift(); if (cool > 0) cool--;
+        const L = B.length, i = L - 1;
+        // swings (fractal at i-2)
+        if (L >= 5) { const c = B[i - 2]; const nb = [B[i - 4], B[i - 3], B[i - 1], B[i]];
+          if (nb.every((x) => c.h > x.h)) { hiS.push({ p: c.h, n: n - 2, used: false }); if (hiS.length > 8) hiS.shift(); }
+          if (nb.every((x) => c.l < x.l)) { loS.push({ p: c.l, n: n - 2, used: false }); if (loS.length > 8) loS.shift(); } }
+        if (!a || n < 40 || !hrOK(b.t)) return null;
+        const body = Math.abs(b.c - b.o);
+        if (kind === 'sweep') {
+          if (cool > 0 || b.h - b.l < 0.8 * a) return null;
+          const h = hiS.filter((x) => !x.used && n - x.n >= 5 && n - x.n <= 60 && b.h > x.p && b.c < x.p).sort((p, q) => p.p - q.p)[0];
+          const l = loS.filter((x) => !x.used && n - x.n >= 5 && n - x.n <= 60 && b.l < x.p && b.c > x.p).sort((p, q) => q.p - p.p)[0];
+          if (h && (!l || b.h - h.p >= l.p - b.l)) { h.used = true; cool = 6; return sig('sell', b.c, b.h + 0.1 * a, a); }
+          if (l) { l.used = true; cool = 6; return sig('buy', b.c, b.l - 0.1 * a, a); }
+          return null;
+        }
+        // create zones
+        if (kind === 'fvg' && L >= 3) {
+          const x = B[i - 2], m = B[i - 1];
+          if (Math.abs(m.c - m.o) >= a) {
+            if (b.l > x.h && m.c > m.o) zones.push({ side: 'buy', lo: x.h, hi: b.l, n });
+            else if (b.h < x.l && m.c < m.o) zones.push({ side: 'sell', lo: b.h, hi: x.l, n });
+          }
+        }
+        if (kind === 'ob' && L >= 12 && body >= 1.5 * a) {
+          const prev = B.slice(i - 10, i); const hi = Math.max(...prev.map((x) => x.h)), lo = Math.min(...prev.map((x) => x.l));
+          if (b.c > b.o && b.c > hi) { for (let k = i - 1; k >= Math.max(0, i - 5); k--) if (B[k].c < B[k].o) { zones.push({ side: 'buy', lo: B[k].l, hi: B[k].h, n }); break; } }
+          else if (b.c < b.o && b.c < lo) { for (let k = i - 1; k >= Math.max(0, i - 5); k--) if (B[k].c > B[k].o) { zones.push({ side: 'sell', lo: B[k].l, hi: B[k].h, n }); break; } }
+          if (zones.length && zones[zones.length - 1].n === n) zones[zones.length - 1].fresh = true;
+        }
+        if (zones.length > 8) zones.shift();
+        const life = kind === 'fvg' ? 20 : 30;
+        for (let z = zones.length - 1; z >= 0; z--) {
+          const Z = zones[z]; if (Z.n === n) continue;
+          if (n - Z.n > life || (Z.side === 'buy' ? b.c < Z.lo : b.c > Z.hi)) { zones.splice(z, 1); continue; }
+          if (cool > 0) continue;
+          const touched = Z.side === 'buy' ? b.l <= Z.hi && b.c > Z.lo : b.h >= Z.lo && b.c < Z.hi;
+          if (!touched) continue;
+          zones.splice(z, 1); cool = 6;
+          return Z.side === 'buy' ? sig('buy', b.c, Z.lo - 0.1 * a, a) : sig('sell', b.c, Z.hi + 0.1 * a, a);
+        }
+        return null;
+      },
+    };
+  };
+}
+
 const FIXSET = ['fixpre', 'fixpost', 'ctl10', 'ctl13', 'ctl19']; // run on the 24-month Dukascopy FX set (the older strategies already failed there / on Exness data)
 module.exports = { FIXSET, ALL, PAPER, ALLX: { ...ALL, ...RESEARCH }, DAILY, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !DAILY.includes(k))) };
