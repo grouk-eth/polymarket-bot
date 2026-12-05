@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
-const { ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, FIXSET } = require('./lib/strategies');
-const NOLIVE = ['scalp', 'trendfix', 'trend', ...DAILY]; // experiments are paper/backtest only
+const { ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, NOBT, FIXSET } = require('./lib/strategies');
+const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 
@@ -279,6 +279,6 @@ http.createServer(async (req, res) => {
   if (!readJSON('rrgrid-xau.json') && !workers.rrx) { const w = workers.rrx = fork(path.join(ROOT, 'rrxau.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrx; log('backtest', code === 0 ? 'Fixed SL/TP grid (gold only) finished' : 'Fixed SL/TP grid (gold only) failed (one-off research; reruns at next restart)'); }); log('backtest', 'Fixed SL/TP grid (gold only, 24 months) started'); } // one-off research run
   if (!readJSON('rrtf-xau.json') && !workers.rrt) { const w = workers.rrt = fork(path.join(ROOT, 'tfxau.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrt; log('backtest', code === 0 ? 'Gold trend on 5/15/30/60-minute bars finished' : 'Gold trend timeframe test failed (one-off research; reruns at next restart)'); }); log('backtest', 'Gold trend on 5/15/30/60-minute bars started'); } // one-off research run
   if (!readJSON('rrgrid-fx.json') && !workers.rr) { const w = workers.rr = fork(path.join(ROOT, 'rrgrid.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rr; log('backtest', code === 0 ? 'Fixed SL/TP grid (FX + gold) finished' : 'Fixed SL/TP grid failed (one-off research; reruns at next restart)'); }); log('backtest', 'Fixed SL/TP grid (FX + gold, 24 months) started'); } // one-off research run
-  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || (k === 'fx' ? FIXSET : Object.keys(k === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([n]) => !DAILY.includes(n))) : BT)).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, k === 'fx' ? 'standard' : S.config.costs, k); } // also re-run a result that predates a new strategy
+  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || (k === 'fx' ? FIXSET : Object.keys(k === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([n]) => !NOBT.includes(n))) : BT)).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, k === 'fx' ? 'standard' : S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
 process.on('SIGTERM', () => { for (const w of Object.values(workers)) w.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });

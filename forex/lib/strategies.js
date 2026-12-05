@@ -160,7 +160,10 @@ function tsmom(LB) {
   };
 }
 
-const ALL = { trend, london, meanrev, scalp, trendfix, tsmom60: tsmom(60), tsmom120: tsmom(120) };
+// The same trend breakout on 15- and 30-minute bars (same bar counts as H1), run in paper on gold only: research on 24 months of gold showed it held up on both (tfxau.js).
+const trendTf = (tf, id, name) => () => { const o = trend(); o.tf = tf; o.id = id; o.name = name; return o; };
+const ALL = { trend, london, meanrev, scalp, trendfix, tsmom60: tsmom(60), tsmom120: tsmom(120), trend15: trendTf(15, 'trend15', 'Trend breakout 15m (gold)'), trend30: trendTf(30, 'trend30', 'Trend breakout 30m (gold)') };
+const NOBT = ['tsmom60', 'tsmom120', 'trend15', 'trend30']; // paper-only: left out of the 1-minute backtests (daily ones have their own research script; the gold trend variants were tested by tfxau.js)
 const DAILY = ['tsmom60', 'tsmom120']; // paper only: validated by a separate daily research script, not by the 1-minute backtest
 // 8) Research only: the London 4pm currency-fix pattern (documented in the literature: the dollar tends to rise into the fix and
 // fall after it). Two legs, fixed before looking at any result: PRE = long USD from 15:30 to 15:58 London time; POST = short USD from
@@ -189,7 +192,7 @@ const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30), fixpre: fixleg(
   sweep5: smc('sweep', 5), sweep15: smc('sweep', 15), fvg5: smc('fvg', 5), fvg15: smc('fvg', 15), ob5: smc('ob', 5), ob15: smc('ob', 15),
   ctl10: fixleg(true, 10 * 60 + 30, 'ctl10', 'Control: long USD 10:30'), ctl13: fixleg(true, 13 * 60 + 30, 'ctl13', 'Control: long USD 13:30'), ctl19: fixleg(true, 19 * 60 + 30, 'ctl19', 'Control: long USD 19:30') };
 // Strategies the paper engine runs. Only what survived the research stays; the rest are stopped (their history stays visible).
-const PAPER = ['tsmom60', 'tsmom120', 'trend']; // trend runs on gold only in paper (see PAPER_ONLY): it was the one 1-minute-engine strategy that held up on gold in the research tests
+const PAPER = ['tsmom60', 'tsmom120', 'trend', 'trend15', 'trend30']; // trend runs on gold only in paper (see PAPER_ONLY): it was the one 1-minute-engine strategy that held up on gold in the research tests
 
 // 9) Research only: three Smart-Money-Concepts ideas turned into mechanical rules (numbers fixed before any result, no tuning).
 // All on closed bars (mid prices), liquid hours only (07-17 UTC, crypto to 21), SL just beyond the zone/wick, TP = 2R, 48-bar time stop,
@@ -259,5 +262,5 @@ function smc(kind, tf) {
 }
 
 const FIXSET = ['fixpre', 'fixpost', 'ctl10', 'ctl13', 'ctl19']; // run on the 24-month Dukascopy FX set (the older strategies already failed there / on Exness data)
-const PAPER_ONLY = { trend: ['XAUUSD'] }; // symbols a paper strategy may trade; others stay out
-module.exports = { FIXSET, ALL, PAPER, PAPER_ONLY, ALLX: { ...ALL, ...RESEARCH }, DAILY, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !DAILY.includes(k))) };
+const PAPER_ONLY = { trend: ['XAUUSD'], trend15: ['XAUUSD'], trend30: ['XAUUSD'] }; // symbols a paper strategy may trade; others stay out
+module.exports = { FIXSET, ALL, PAPER, PAPER_ONLY, ALLX: { ...ALL, ...RESEARCH }, DAILY, NOBT, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !NOBT.includes(k))) };

@@ -7,11 +7,11 @@ const zlib = require('zlib');
 const { SYMBOLS, day: dukaDay } = require('./lib/data');
 const { Exness } = require('./lib/exness');
 const { Engine, metrics } = require('./lib/engine');
-const { BT, ALLX, DAILY, FIXSET } = require('./lib/strategies');
+const { BT, ALLX, NOBT, FIXSET } = require('./lib/strategies');
 
 const DATA = path.join(__dirname, 'data');
 const SET = ['crypto', 'exn'].includes(process.argv[4]) ? process.argv[4] : 'fx'; // crypto, FX (Dukascopy) and Exness data run as separate backtests
-const RUN = SET === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([k]) => !DAILY.includes(k))) : SET === 'fx' ? Object.fromEntries(FIXSET.map((k) => [k, ALLX[k]])) : BT; // the 5/15/30-minute research strategies are tested on the Exness data set only
+const RUN = SET === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([k]) => !NOBT.includes(k))) : SET === 'fx' ? Object.fromEntries(FIXSET.map((k) => [k, ALLX[k]])) : BT; // the 5/15/30-minute research strategies are tested on the Exness data set only
 const months = SET === 'exn' ? Math.max(1, Math.min(12, Number(process.argv[2]) || 12)) : Math.max(1, Math.min(60, Number(process.argv[2]) || 24)); // Exness serves M1 history for about a year
 const costs = SET === 'exn' ? 'real' : process.argv[3] === 'raw' ? 'raw' : process.argv[3] === 'stress' ? 'stress' : 'standard';
 const only = (s) => SET === 'exn' || (SET === 'crypto') === (SYMBOLS[s].src === 'crypto');
