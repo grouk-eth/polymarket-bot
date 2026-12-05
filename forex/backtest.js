@@ -7,10 +7,11 @@ const zlib = require('zlib');
 const { SYMBOLS, day: dukaDay } = require('./lib/data');
 const { Exness } = require('./lib/exness');
 const { Engine, metrics } = require('./lib/engine');
-const { ALL } = require('./lib/strategies');
+const { ALL, ALLX } = require('./lib/strategies');
 
 const DATA = path.join(__dirname, 'data');
 const SET = ['crypto', 'exn'].includes(process.argv[4]) ? process.argv[4] : 'fx'; // crypto, FX (Dukascopy) and Exness data run as separate backtests
+const RUN = SET === 'exn' ? ALLX : ALL; // the 5/15/30-minute research strategies are tested on the Exness data set only
 const months = SET === 'exn' ? Math.max(1, Math.min(12, Number(process.argv[2]) || 12)) : Math.max(1, Math.min(60, Number(process.argv[2]) || 24)); // Exness serves M1 history for about a year
 const costs = SET === 'exn' ? 'real' : process.argv[3] === 'raw' ? 'raw' : process.argv[3] === 'stress' ? 'stress' : 'standard';
 const only = (s) => SET === 'exn' || (SET === 'crypto') === (SYMBOLS[s].src === 'crypto');
@@ -56,7 +57,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, `backtest-progress-${SE
     await new Promise((r) => setTimeout(r, 300000));
     for (const s of syms) for (const d of days) { const k = s + d.toISOString().slice(0, 10); if (missing.has(k)) { try { await day(s, d); missing.delete(k); } catch {} } }
   }
-  const e = new Engine({ balance: START, costs, symbols: syms });
+  const e = new Engine({ balance: START, costs, symbols: syms, strategies: Object.keys(RUN) });
   for (const [k, d] of days.entries()) {
     const merged = [];
     for (const s of syms) { if (missing.has(s + d.toISOString().slice(0, 10))) continue; for (const b of await day(s, d)) merged.push([b.t, s, b]); }
@@ -66,7 +67,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, `backtest-progress-${SE
   }
   const split = from.getTime() + (to - from) * 0.6; // first 60% = in-sample, last 40% = out-of-sample
   const res = { set: SET, generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, missingDays: missing.size, coverage: Object.fromEntries(syms.map((x) => [x, 1 - [...missing].filter((m) => m.startsWith(x)).length / days.length])), strategies: {} };
-  for (const s of Object.keys(ALL)) {
+  for (const s of Object.keys(RUN)) {
     const tr = e.trades.filter((t) => t.strategy === s);
     const bySym = {}, byYear = {};
     for (const sym of syms) bySym[sym] = metrics(tr.filter((t) => t.sym === sym), START);
@@ -74,7 +75,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, `backtest-progress-${SE
     const curve = []; let bal = START; for (const t of tr) { bal += t.pnl; curve.push([t.t1, Math.round(bal * 100) / 100]); }
     const step = Math.max(1, Math.floor(curve.length / 600));
     res.strategies[s] = {
-      name: ALL[s]().name, all: metrics(tr, START),
+      name: RUN[s]().name, all: metrics(tr, START),
       inSample: metrics(tr.filter((t) => t.t1 < split), START), outSample: metrics(tr.filter((t) => t.t1 >= split), START),
       bySym, byYear, curve: curve.filter((_, i) => i % step === 0 || i === curve.length - 1),
       recent: tr.slice(-30).reverse(),

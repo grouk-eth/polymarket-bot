@@ -112,5 +112,31 @@ function trendfix(sym) {
   };
 }
 
+// 6) Research only (backtest, never paper/live): the same breakout rule on 5 / 15 / 30-minute bars, to test whether a
+// shorter timeframe than H1 helps. Rule and numbers were fixed before looking at any result (no tuning): 20-bar high/low
+// breakout in the direction of EMA20 vs EMA50, bar range at least 1 ATR, liquid hours only (07-17 UTC, BTC to 21),
+// SL 1.5 ATR, TP 2.25 ATR (1.5R), time stop after 24 bars, cooldown 6 bars, skip if costs exceed 25% of the stop.
+function mom(tf) {
+  return (sym) => {
+    const atr = new ATR(14); const hist = []; let e20 = null, e50 = null, n = 0, cool = 0;
+    return {
+      id: 'mom' + tf, name: `${tf}-min breakout`, tf,
+      onBar(b) {
+        n++; e20 = ema(e20, b.c, 20); e50 = ema(e50, b.c, 50); const a = atr.push(b);
+        const prev = hist.slice(-20); hist.push(b); if (hist.length > 30) hist.shift(); if (cool > 0) cool--;
+        if (n < 60 || !a || prev.length < 20 || cool > 0) return null;
+        const hr = new Date(b.t).getUTCHours(); if (hr < 7 || hr >= (sym === 'BTCUSD' || sym === 'ETHUSD' ? 21 : 17)) return null;
+        if (b.h - b.l < a) return null;
+        const hi = Math.max(...prev.map((x) => x.h)), lo = Math.min(...prev.map((x) => x.l));
+        const o = { maxBars: 24 * tf, maxCostFrac: 0.25 };
+        if (b.c > hi && e20 > e50) { cool = 6; return { side: 'buy', sl: b.c - 1.5 * a, tp: b.c + 2.25 * a, ...o }; }
+        if (b.c < lo && e20 < e50) { cool = 6; return { side: 'sell', sl: b.c + 1.5 * a, tp: b.c - 2.25 * a, ...o }; }
+        return null;
+      },
+    };
+  };
+}
+
 const ALL = { trend, london, meanrev, scalp, trendfix };
-module.exports = { ALL };
+const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30) };
+module.exports = { ALL, ALLX: { ...ALL, ...RESEARCH } };

@@ -2,7 +2,7 @@
 // strategy on every symbol, sizes by risk, applies spread + commission, and books trades.
 'use strict';
 const { SYMBOLS } = require('./data');
-const { ALL } = require('./strategies');
+const { ALL, ALLX } = require('./strategies'); // ALLX also holds research-only strategies (backtest only)
 
 const COSTS = { // extra spread on top of the raw feed (price units) + commission per lot per side (USD)
   standard: { EURUSD: { spread: 0.00008, comm: 0 }, GBPUSD: { spread: 0.0001, comm: 0 }, USDJPY: { spread: 0.010, comm: 0 }, XAUUSD: { spread: 0.15, comm: 0 },
@@ -20,8 +20,8 @@ class Engine {
     this.o = { balance: 10000, riskPct: 0.5, costs: 'standard', symbols: Object.keys(SYMBOLS), strategies: Object.keys(ALL), ...opts };
     this.acct = {}; this.trades = []; this.open = new Map(); this.st = {}; this.agg = {}; this.curve = {};
     for (const s of this.o.strategies) { this.acct[s] = this.o.balance; this.curve[s] = []; }
-    for (const sym of this.o.symbols) for (const s of this.o.strategies) { this.st[sym + s] = ALL[s](sym); }
-    this.tfs = [...new Set(this.o.strategies.map((s) => ALL[s]().tf))];
+    for (const sym of this.o.symbols) for (const s of this.o.strategies) { this.st[sym + s] = ALLX[s](sym); }
+    this.tfs = [...new Set(this.o.strategies.map((s) => ALLX[s]().tf))];
     this.onTrade = null; this.onSignal = null;
   }
   cost(sym) { return COSTS[this.o.costs][sym]; }

@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
-const { ALL } = require('./lib/strategies');
+const { ALL, ALLX } = require('./lib/strategies');
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 
@@ -262,6 +262,6 @@ http.createServer(async (req, res) => {
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);
-  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || Object.keys(ALL).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, S.config.costs, k); } // also re-run a result that predates a new strategy
+  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || Object.keys(k === 'exn' ? ALLX : ALL).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
 process.on('SIGTERM', () => { for (const w of Object.values(workers)) w.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });
