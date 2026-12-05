@@ -142,7 +142,7 @@ function liveFx() {
 const liveMap = new Map(); // strategy+sym -> {positionId}
 async function liveOpen(sig) {
   const c = S.config;
-  if (!LIVE_ALLOWED || !ex || c.killed || !c.live[sig.strategy]) return;
+  if (!LIVE_ALLOWED || !ex || c.killed || sig.strategy === 'scalp' || !c.live[sig.strategy]) return; // scalps are paper/backtest only
   try {
     const st = await ex.snapshot(); const eq = Number(st.account_state?.equity);
     const today = new Date().toISOString().slice(0, 10);
@@ -227,12 +227,12 @@ http.createServer(async (req, res) => {
     if (act === 'check') return send(res, 200, { ok: true });
     if (act === 'config') {
       for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) if (b[k] != null && Number.isFinite(Number(b[k])) && Number(b[k]) >= 0) c[k] = Number(b[k]);
-      if (b.costs === 'standard' || b.costs === 'raw') c.costs = b.costs;
-      if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
+      if (['standard', 'raw', 'stress'].includes(b.costs)) c.costs = b.costs;
+      if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (s !== 'scalp' && typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
       c.riskPct = Math.min(c.riskPct, 2); log('admin', 'Settings updated'); save(); return send(res, 200, { ok: true });
     }
     if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
-    if (act === 'backtest') { const sets = SETS.includes(b.set) ? [b.set] : SETS; const m = Math.max(1, Math.min(60, Number(b.months) || 24)), cs = b.costs === 'raw' ? 'raw' : 'standard'; const started = sets.filter((k) => startBacktest(m, cs, k)); return send(res, started.length ? 200 : 409, started.length ? { ok: true, started } : { error: 'Backtest already running' }); }
+    if (act === 'backtest') { const sets = SETS.includes(b.set) ? [b.set] : SETS; const m = Math.max(1, Math.min(60, Number(b.months) || 24)), cs = ['raw', 'stress'].includes(b.costs) ? b.costs : 'standard'; const started = sets.filter((k) => startBacktest(m, cs, k)); return send(res, started.length ? 200 : 409, started.length ? { ok: true, started } : { error: 'Backtest already running' }); }
     if (act === 'reset') { S.paperTrades = []; S.decisions = []; if (X.feed !== 'none') { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; warmup().catch((e) => log('error', e.message)); } log('admin', 'Paper results reset'); save(); return send(res, 200, { ok: true }); }
     return send(res, 404, { error: 'unknown' });
   }
@@ -254,6 +254,6 @@ http.createServer(async (req, res) => {
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);
-  for (const k of SETS) if (!readJSON(`backtest-${k}.json`) && !workers[k]) startBacktest(24, S.config.costs, k);
+  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || Object.keys(ALL).some((s) => !(r.strategies || {})[s])) && !workers[k]) startBacktest(24, S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
 process.on('SIGTERM', () => { for (const w of Object.values(workers)) w.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });

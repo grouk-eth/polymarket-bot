@@ -222,7 +222,7 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
           <label class="full">Admin token<input id="token" type="password" autocomplete="off"></label>
           <label>Backtest period<select id="months"><option value="6">6 months</option><option value="12">12 months</option><option value="24" selected>24 months</option><option value="36">36 months</option></select></label>
           <label>Backtest set<select id="btset"><option value="all">FX + Crypto</option><option value="fx">FX only</option><option value="crypto">Crypto only</option></select></label>
-          <label>Cost profile<select id="costs"><option value="standard">Standard</option><option value="raw">Raw spread</option></select></label>
+          <label>Cost profile<select id="costs"><option value="standard">Standard</option><option value="raw">Raw spread</option><option value="stress">Stress (2× spread)</option></select></label>
           <label>Risk / trade %<input id="riskPct" inputmode="decimal"></label>
           <label>Paper balance $<input id="paperBalance" inputmode="decimal"></label>
           <div class="full chk" id="liveBox"></div>
@@ -249,8 +249,8 @@ const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n)
 const SYMS = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD'];
 const DEC = { EURUSD: 5, GBPUSD: 5, USDJPY: 3, XAUUSD: 2, BTCUSD: 2, ETHUSD: 2 };
 const PIP = { EURUSD: 1e-4, GBPUSD: 1e-4, USDJPY: 0.01, XAUUSD: 0.1, BTCUSD: 1, ETHUSD: 0.1 };
-const SC = { trend: '--cy', london: '--gold', meanrev: '--vio' };
-const SN = { trend: 'TREND', london: 'LONDON', meanrev: 'MEANREV' };
+const SC = { trend: '--cy', london: '--gold', meanrev: '--vio', scalp: '--up' };
+const SN = { trend: 'TREND', london: 'LONDON', meanrev: 'MEANREV', scalp: 'SCALP 1M' };
 const UNIT = () => (/BTC|ETH/.test(SYM) ? 'USD' : 'PIP');
 const px = (s, v) => v == null || !isFinite(v) ? '—' : Number(v).toFixed(DEC[s]);
 const money = (v, sign) => v == null ? '—' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -585,7 +585,7 @@ function tables(d) {
   if (!filled) {
     for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) $(k).value = d.config[k];
     $('costs').value = d.config.costs;
-    $('liveBox').innerHTML = Object.keys(d.paper).map((k) => `<label><input type="checkbox" data-live="${k}" ${d.config.live[k] ? 'checked' : ''} ${d.liveAllowed ? '' : 'disabled'}>LIVE · ${SN[k]}</label>`).join('');
+    $('liveBox').innerHTML = Object.keys(d.paper).filter((k) => k !== 'scalp').map((k) => `<label><input type="checkbox" data-live="${k}" ${d.config.live[k] ? 'checked' : ''} ${d.liveAllowed ? '' : 'disabled'}>LIVE · ${SN[k]}</label>`).join('');
     filled = true;
   }
 }

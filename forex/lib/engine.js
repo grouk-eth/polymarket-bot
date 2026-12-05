@@ -11,12 +11,15 @@ const COSTS = { // extra spread on top of the raw feed (price units) + commissio
     BTCUSD: { pct: 0.0006, comm: 0 }, ETHUSD: { pct: 0.0008, comm: 0 } },
 };
 
+// 'stress' = standard with every spread doubled: a pass that only survives at standard costs is not trusted
+COSTS.stress = Object.fromEntries(Object.entries(COSTS.standard).map(([k, v]) => [k, { ...v, ...(v.spread != null ? { spread: v.spread * 2 } : {}), ...(v.pct != null ? { pct: v.pct * 2 } : {}) }]));
+
 class Engine {
   constructor(opts = {}) {
     this.o = { balance: 10000, riskPct: 0.5, costs: 'standard', symbols: Object.keys(SYMBOLS), strategies: Object.keys(ALL), ...opts };
     this.acct = {}; this.trades = []; this.open = new Map(); this.st = {}; this.agg = {}; this.curve = {};
     for (const s of this.o.strategies) { this.acct[s] = this.o.balance; this.curve[s] = []; }
-    for (const sym of this.o.symbols) for (const s of this.o.strategies) { this.st[sym + s] = ALL[s](); }
+    for (const sym of this.o.symbols) for (const s of this.o.strategies) { this.st[sym + s] = ALL[s](sym); }
     this.tfs = [...new Set(this.o.strategies.map((s) => ALL[s]().tf))];
     this.onTrade = null; this.onSignal = null;
   }
@@ -34,6 +37,8 @@ class Engine {
       if (p.pending) { // fill at this bar's open
         const px = p.side === 'buy' ? b.ao + half : b.bo - half;
         const dist = Math.abs(px - p.sl); if (!(dist > 0) || (p.side === 'buy' ? p.sl >= px || p.tp <= px : p.sl <= px || p.tp >= px)) { this.open.delete(k); continue; }
+        const costPx = 2 * half + (c.comm ? 2 * c.comm / SYMBOLS[sym].contract * (sym.startsWith('USD') ? px : 1) : 0); // round-trip spread + commission in price units
+        if (p.maxCostFrac && costPx > p.maxCostFrac * dist) { this.open.delete(k); continue; } // scalps only when costs are a small part of the stop
         const riskUsd = this.acct[s] * this.o.riskPct / 100;
         const perLot = Math.abs(this.usd(sym, dist, 1, px));
         const lots = Math.floor((riskUsd / perLot) * 100) / 100;
