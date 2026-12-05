@@ -12,7 +12,7 @@ const COSTS = { // extra spread on top of the raw feed (price units) + commissio
 };
 
 // 'stress' = standard with every spread doubled: a pass that only survives at standard costs is not trusted
-COSTS.real = Object.fromEntries(Object.keys(COSTS.standard).map((k) => [k, { spread: 0, comm: 0 }])); // Exness data: real bid/ask already in the bars, no commission (Standard account)
+COSTS.real = Object.fromEntries(Object.keys(COSTS.standard).map((k) => [k, { spread: 0, comm: 3.5 }])); // Exness data: the real bid/ask is already in the bars; Raw Spread account = $3.50 commission per lot per side ($7 round turn). Earlier runs used 0 here (too optimistic).
 COSTS.stress = Object.fromEntries(Object.entries(COSTS.standard).map(([k, v]) => [k, { ...v, ...(v.spread != null ? { spread: v.spread * 2 } : {}), ...(v.pct != null ? { pct: v.pct * 2 } : {}) }]));
 
 class Engine {
