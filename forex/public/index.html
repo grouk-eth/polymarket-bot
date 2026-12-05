@@ -205,7 +205,7 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
       <div class="pb">
         <div class="stack" id="stack"></div>
         <div class="state" id="state"></div>
-        <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Strategy</th><th>Trades</th><th>Win</th><th>PF</th><th>t-stat</th><th>First 60%</th><th>Last 40%</th><th>Verdict</th></tr></thead><tbody id="btRows"></tbody></table></div>
+        <div class="scroll" style="margin-top:10px" hidden><table><thead><tr><th>Strategy</th><th>Trades</th><th>Win</th><th>PF</th><th>t-stat</th><th>First 60%</th><th>Last 40%</th><th>Verdict</th></tr></thead><tbody id="btRows"></tbody></table></div>
       </div>
     </section>
 </div>
@@ -224,8 +224,8 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
 </div>
   </div>
 
-  <div class="sec">Research</div>
-  <div class="g3">
+  <div class="sec" hidden>Research</div>
+  <div class="g3" hidden>
     <div class="col">
 <section class="pn">
         <div class="ph">Backtest edge<div class="symtabs" id="btTabs" style="margin-left:10px"></div><span class="r" id="btMeta" style="margin-left:auto"></span></div>
@@ -311,7 +311,7 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const SYMS = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD'];
+const SYMS = ['XAUUSD']; // gold only
 const DEC = { EURUSD: 5, GBPUSD: 5, USDJPY: 3, XAUUSD: 2, BTCUSD: 2, ETHUSD: 2 };
 const PIP = { EURUSD: 1e-4, GBPUSD: 1e-4, USDJPY: 0.01, XAUUSD: 0.1, BTCUSD: 1, ETHUSD: 0.1 };
 const SC = { trend: '--cy', london: '--gold', meanrev: '--vio', scalp: '--up', trendfix: '--dn', mom5: '--cy', mom15: '--gold', mom30: '--vio', tsmom60: '--cy', trend15: '--gold', trend30: '--vio', trend5: '--up', tsmom120: '--blue2', fixpre: '--gold', fixpost: '--vio', ctl10: '--dim', ctl13: '--dim', ctl19: '--dim', sweep5: '--cy', sweep15: '--cy', fvg5: '--gold', fvg15: '--gold', ob5: '--vio', ob15: '--vio' };
@@ -328,9 +328,9 @@ const md = (t) => IST(t).slice(5, 16).replace('T', ' ');
 const livePx = () => (D && D.last && D.last[SYM] && D.last[SYM].live ? D.last[SYM].c : null);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let D = null, CB = null, IND = null, filled = false, token = '';
-let SYM = 'EURUSD';
-try { SYM = localStorage.getItem('fx-sym') || 'EURUSD'; token = localStorage.getItem('fx-token') || ''; } catch {}
-if (!SYMS.includes(SYM)) SYM = 'EURUSD';
+let SYM = 'XAUUSD';
+try { SYM = localStorage.getItem('fx-sym') || 'XAUUSD'; token = localStorage.getItem('fx-token') || ''; } catch {}
+if (!SYMS.includes(SYM)) SYM = 'XAUUSD';
 $('token').value = token;
 
 // a value that changed flashes green (up) or red (down); elements carry data-fk (key) and data-fv (value)

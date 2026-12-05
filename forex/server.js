@@ -31,6 +31,13 @@ let saveT = null;
 function save() { if (saveT) return; saveT = setTimeout(() => { saveT = null; fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(S)); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); }, 2000); }
 function log(type, msg) { S.decisions.unshift({ t: Date.now(), type, msg }); if (S.decisions.length > 300) S.decisions.length = 300; save(); }
 
+const ACTIVE = ['XAUUSD']; // the desk trades and shows gold only
+// One-time fresh start (gold only): the old state is kept as a file next to state.json, then paper results, open positions and the log start empty.
+if (!S.goldFresh) {
+  try { fs.writeFileSync(path.join(DATA, `state-archive-${Date.now()}.json`), JSON.stringify(S)); } catch {}
+  S.paperTrades = []; S.openPos = []; S.decisions = []; S.lastBarT = 0; S.goldFresh = true; save();
+}
+
 let ADMIN = process.env.ADMIN_TOKEN;
 if (!ADMIN) { const f = path.join(DATA, 'admin-token'); try { ADMIN = fs.readFileSync(f, 'utf8').trim(); } catch { ADMIN = crypto.randomBytes(12).toString('hex'); fs.writeFileSync(f, ADMIN, { mode: 0o600 }); } }
 
@@ -59,7 +66,7 @@ function agg15(arr, b, cap = 1500) {
 }
 const addBar = (sym, b) => agg15(C15[sym] || (C15[sym] = []), b);
 async function loadHist() {
-  for (const sym of Object.keys(SYMBOLS)) {
+  for (const sym of ACTIVE) {
     if (HIST[sym] && Date.now() - HIST[sym].at < 6 * 3600e3) continue;
     const out = []; const today = new Date(); today.setUTCHours(0, 0, 0, 0);
     HIST[sym] = { at: Date.now(), bars: out }; // filled day by day so the chart shows partial history early
@@ -77,7 +84,7 @@ let E = null; let warm = false; let WARM_AT = 0; let GAP = [];
 // positions the history replay would have opened (before the bot ran, or while it was down) are dropped, never shown as trades.
 function keepOpen() { if (!E) return; S.openPos = [...E.open.values()].filter((p) => p.live).map((p) => JSON.parse(JSON.stringify(p))); save(); } const lastBar = {};
 function newEngine() {
-  const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: ex ? 'real' : S.config.costs, strategies: PAPER, only: PAPER_ONLY }); // Exness feed already carries the real bid/ask: add only the Raw Spread commission, no assumed spread on top
+  const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: ex ? 'real' : S.config.costs, strategies: PAPER, only: PAPER_ONLY, symbols: ACTIVE }); // Exness feed already carries the real bid/ask: add only the Raw Spread commission, no assumed spread on top
   e.onSignal = (sig) => { if (warm) { const p = E && E.open.get(sig.sym + sig.strategy); if (p) { p.live = true; keepOpen(); } log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
   e.onTrade = (tr) => { if (!warm) { if (tr.live && S.lastBarT && tr.t1 > S.lastBarT) GAP.push({ ...tr, gap: true }); return; } // closed while the bot was down: replayed from real bars, kept so a restart cannot hide a loss
     S.paperTrades.unshift(tr); if (S.paperTrades.length > 2000) S.paperTrades.length = 2000; keepOpen(); log('paper', `${tr.strategy} ${tr.sym} ${tr.side} ${tr.why.toUpperCase()} ${tr.pnl >= 0 ? '+' : ''}$${tr.pnl.toFixed(2)}`); if (tr.why === 'time') liveClose(tr); else liveMap.delete(tr.strategy + tr.sym); save(); };
@@ -113,7 +120,7 @@ async function warmup() {
   const dly = DAILY.filter((k) => PAPER.includes(k)); // daily strategies that are currently in paper (none: gold-only paper trading)
   if (dly.length) for (const s of ['BTCUSD', 'ETHUSD', 'XAUUSD']) { try { const rows = (await yahoo.daily(s, 200)).filter((b) => b.t < Date.now() - (Date.now() % 864e5)); for (const k of dly) E.st[s + k].seed(rows); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
   const merged = [];
-  for (const s of Object.keys(SYMBOLS)) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
+  for (const s of ACTIVE) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
   merged.sort((x, y) => x[0] - y[0]);
   let restored = false; const restore = () => { restored = true; E.open.clear(); for (const p of S.openPos || []) if (PAPER.includes(p.strategy)) E.open.set(p.sym + p.strategy, p); };
   for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { if (!restored && S.lastBarT && t > S.lastBarT) restore(); E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
@@ -128,7 +135,7 @@ async function warmup() {
 async function poll() {
   if (!warm || feedName() !== X.feed) return;
   const now = Date.now(); const cur = now - (now % 60000);
-  for (const s of Object.keys(SYMBOLS)) {
+  for (const s of ACTIVE) {
     try {
       const bars = await feedCandles(s, new Date(cur - 10 * 60000), new Date(cur));
       for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; if (c.t > (S.lastBarT || 0)) { S.lastBarT = c.t; save(); } }
@@ -153,7 +160,7 @@ function liveCrypto() {
   connect();
 }
 function liveFx() {
-  setInterval(async () => { for (const s of Object.keys(SYMBOLS)) { if (SYMBOLS[s].src === 'crypto') continue; try { const q = await yahoo.quote(s); if (q) LIVE[s] = { px: q.px, t: q.t }; } catch {} } }, 15000);
+  setInterval(async () => { for (const s of ACTIVE) { try { const q = await yahoo.quote(s); if (q) LIVE[s] = { px: q.px, t: q.t }; } catch {} } }, 15000);
 }
 
 // ---------- optional live execution (off unless LIVE_TRADING=1 and enabled per strategy) ----------
@@ -215,11 +222,11 @@ function startBacktest(months, costs, set) {
 // ---------- API ----------
 function snapshot() {
   const paper = {};
-  for (const s of Object.keys(ALL)) paper[s] = { name: ALL[s]().name, stopped: !PAPER.includes(s), balance: E && warm && E.acct[s] != null ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
+  for (const s of PAPER) paper[s] = { name: ALL[s]().name, stopped: !PAPER.includes(s), balance: E && warm && E.acct[s] != null ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
   const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, ...(() => { const q = X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
-    last: Object.fromEntries(Object.keys(SYMBOLS).map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const l0 = FEED_ON() && LIVE[s]; const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
+    last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const l0 = FEED_ON() && LIVE[s]; const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
     feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
     config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
@@ -270,9 +277,9 @@ http.createServer(async (req, res) => {
 (async () => {
   await connectExness();
   if (feedName() === 'none') { loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
-  if (!FEED_OFF) { liveCrypto(); liveFx(); }
+  if (!FEED_OFF) liveFx(); // gold tick only (no crypto stream)
   try { await warmup(); } catch (e) { log('error', `Warm-up failed: ${e.message}`); }
-  if (!(C15.EURUSD || []).length) { log('error', 'No live prices yet, charts use Dukascopy history'); loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
+  if (!(C15.XAUUSD || []).length) { log('error', 'No live prices yet, charts use Dukascopy history'); loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
   setInterval(() => poll().catch(() => {}), 60000);
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
