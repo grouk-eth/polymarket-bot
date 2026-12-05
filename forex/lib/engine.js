@@ -12,6 +12,7 @@ const COSTS = { // extra spread on top of the raw feed (price units) + commissio
 };
 
 // 'stress' = standard with every spread doubled: a pass that only survives at standard costs is not trusted
+COSTS.real = Object.fromEntries(Object.keys(COSTS.standard).map((k) => [k, { spread: 0, comm: 0 }])); // Exness data: real bid/ask already in the bars, no commission (Standard account)
 COSTS.stress = Object.fromEntries(Object.entries(COSTS.standard).map(([k, v]) => [k, { ...v, ...(v.spread != null ? { spread: v.spread * 2 } : {}), ...(v.pct != null ? { pct: v.pct * 2 } : {}) }]));
 
 class Engine {

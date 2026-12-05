@@ -181,10 +181,11 @@ async function liveClose(tr) {
 
 // ---------- backtest worker ----------
 const workers = {}; // one worker per set: crypto (Binance, fast) and fx (Dukascopy, slow) run side by side
-const SETS = ['crypto', 'fx'];
+const SETS = ['crypto', 'fx', 'exn'];
 function readJSON(f) { try { return JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')); } catch { return null; } }
 function startBacktest(months, costs, set) {
   if (workers[set]) return false;
+  if (set === 'exn' && !process.env.EXN_API_KEY) return false; // needs the Exness key
   const w = workers[set] = fork(path.join(ROOT, 'backtest.js'), [String(months), costs, set], { stdio: 'ignore' });
   w.on('exit', (code) => {
     delete workers[set]; log('backtest', code === 0 ? `${set.toUpperCase()} backtest finished` : `${set.toUpperCase()} backtest failed, retrying in 30 min (downloads already saved are kept)`);

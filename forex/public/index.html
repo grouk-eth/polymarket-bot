@@ -221,7 +221,7 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
         <form id="admin">
           <label class="full">Admin token<input id="token" type="password" autocomplete="off"></label>
           <label>Backtest period<select id="months"><option value="6">6 months</option><option value="12">12 months</option><option value="24" selected>24 months</option><option value="36">36 months</option></select></label>
-          <label>Backtest set<select id="btset"><option value="all">FX + Crypto</option><option value="fx">FX only</option><option value="crypto">Crypto only</option></select></label>
+          <label>Backtest set<select id="btset"><option value="all">FX + Crypto</option><option value="fx">FX only</option><option value="crypto">Crypto only</option><option value="exn">Exness data (12 months)</option></select></label>
           <label>Cost profile<select id="costs"><option value="standard">Standard</option><option value="raw">Raw spread</option><option value="stress">Stress (2× spread)</option></select></label>
           <label>Risk / trade %<input id="riskPct" inputmode="decimal"></label>
           <label>Paper balance $<input id="paperBalance" inputmode="decimal"></label>
@@ -411,7 +411,7 @@ function drawAtr(d) {
 
 // ---------- backtest ----------
 let COV = 1;
-const SETS = ['fx', 'crypto'];
+const SETS = ['fx', 'crypto', 'exn'], SETNAME = { fx: 'FX', crypto: 'CRYPTO', exn: 'EXNESS' };
 let BTSET = null; try { BTSET = localStorage.getItem('fx-bt'); } catch {}
 const results = (d) => SETS.map((k) => [k, d.backtest.result[k]]).filter(([, r]) => r);
 function btSet(d) { if (BTSET && SETS.includes(BTSET)) return BTSET; const have = results(d); return have.length ? have[0][0] : (d.backtest.running.fx && !d.backtest.running.crypto ? 'fx' : 'crypto'); }
@@ -419,7 +419,7 @@ $('btTabs').addEventListener('click', (e) => { const k = e.target.dataset.k; if 
 function verdict(s) { const a = s.all; if (COV < 0.9) return ['t-gold', 'INCOMPLETE']; if (!a || a.trades < 30) return ['t-gold', 'FEW TRADES']; if (a.pf > 1.1 && a.tStat > 2 && s.inSample.net > 0 && s.outSample.net > 0) return ['t-up', 'PASS']; return ['t-dn', 'FAIL']; }
 function backtest(d) {
   const set = btSet(d), r = d.backtest.result[set], pr = d.backtest.progress[set], running = d.backtest.running[set];
-  $('btTabs').innerHTML = SETS.map((k) => `<button data-k="${k}" class="${k === set ? 'on' : ''}">${k.toUpperCase()}${d.backtest.result[k] ? '' : d.backtest.running[k] ? ' …' : ''}</button>`).join('');
+  $('btTabs').innerHTML = SETS.map((k) => `<button data-k="${k}" class="${k === set ? 'on' : ''}">${SETNAME[k]}${d.backtest.result[k] ? '' : d.backtest.running[k] ? ' …' : ''}</button>`).join('');
   const busy = running && pr && pr.phase !== 'done';
   $('btProg').hidden = !busy;
   if (busy) { const f = pr.total ? pr.done / pr.total : 0; $('btBar').style.width = (f * 100).toFixed(1) + '%'; $('btProgTxt').textContent = `${pr.phase === 'download' ? 'DOWNLOADING ' + (pr.sym || '') : 'SIMULATING'} · ${(f * 100).toFixed(1)}%`; }

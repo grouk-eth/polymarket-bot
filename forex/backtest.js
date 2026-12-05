@@ -3,20 +3,45 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { SYMBOLS, day } = require('./lib/data');
+const zlib = require('zlib');
+const { SYMBOLS, day: dukaDay } = require('./lib/data');
+const { Exness } = require('./lib/exness');
 const { Engine, metrics } = require('./lib/engine');
 const { ALL } = require('./lib/strategies');
 
 const DATA = path.join(__dirname, 'data');
-const months = Math.max(1, Math.min(60, Number(process.argv[2]) || 24));
-const costs = process.argv[3] === 'raw' ? 'raw' : 'standard';
-const SET = process.argv[4] === 'crypto' ? 'crypto' : 'fx'; // crypto and FX run as separate backtests
-const only = (s) => (SET === 'crypto') === (SYMBOLS[s].src === 'crypto');
+const SET = ['crypto', 'exn'].includes(process.argv[4]) ? process.argv[4] : 'fx'; // crypto, FX (Dukascopy) and Exness data run as separate backtests
+const months = SET === 'exn' ? Math.max(1, Math.min(12, Number(process.argv[2]) || 12)) : Math.max(1, Math.min(60, Number(process.argv[2]) || 24)); // Exness serves M1 history for about a year
+const costs = SET === 'exn' ? 'real' : process.argv[3] === 'raw' ? 'raw' : process.argv[3] === 'stress' ? 'stress' : 'standard';
+const only = (s) => SET === 'exn' || (SET === 'crypto') === (SYMBOLS[s].src === 'crypto');
+
+// Exness M1 bars (real bid and ask), cached per symbol and day like the Dukascopy ones
+let ex = null; const exSym = {}; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function exnInit() {
+  ex = new Exness({ apiKey: process.env.EXN_API_KEY, privateKey: process.env.EXN_PRIVATE_KEY, accountId: process.env.EXN_ACCOUNT_ID, gateway: process.env.EXN_GATEWAY });
+  await ex.connect();
+  const inst = await ex.req('GET', `/v1/configuration/accounts/${ex.acc}/instruments`);
+  const names = (inst.instruments || inst || []).map((i) => (typeof i === 'string' ? i : i.instrument || i.name)).filter(Boolean);
+  for (const s of Object.keys(SYMBOLS)) exSym[s] = names.find((n) => n === s) || names.find((n) => n.startsWith(s)) || s;
+}
+async function exnDay(symbol, date) {
+  const file = path.join(DATA, 'cache-exn', symbol, date.toISOString().slice(0, 10) + '.json.gz');
+  try { return JSON.parse(zlib.gunzipSync(fs.readFileSync(file))); } catch {}
+  let bars, err;
+  for (let a = 0; a < 3 && !bars; a++) { try { bars = await ex.candles(exSym[symbol], date, new Date(date.getTime() + 864e5)); } catch (e) { err = e; await sleep(2000 * (a + 1)); } }
+  if (!bars) throw err;
+  await sleep(100);
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  if (date < today) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(bars))); }
+  return bars;
+}
+const day = (s, d) => (SET === 'exn' ? exnDay(s, d) : dukaDay(s, d));
 const START = 10000;
 const progress = (o) => fs.writeFileSync(path.join(DATA, `backtest-progress-${SET}.json`), JSON.stringify({ ...o, t: Date.now() }));
 
 (async () => {
   fs.mkdirSync(DATA, { recursive: true });
+  if (SET === 'exn') await exnInit();
   const to = new Date(); to.setUTCHours(0, 0, 0, 0);
   const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - months);
   const syms = Object.keys(SYMBOLS).filter(only); const days = [];
