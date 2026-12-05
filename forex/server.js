@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
-const { ALL, ALLX, BT, DAILY } = require('./lib/strategies');
+const { ALL, PAPER, ALLX, BT, DAILY } = require('./lib/strategies');
 const NOLIVE = ['scalp', 'trendfix', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
@@ -77,7 +77,7 @@ let E = null; let warm = false; let WARM_AT = 0; let GAP = [];
 // positions the history replay would have opened (before the bot ran, or while it was down) are dropped, never shown as trades.
 function keepOpen() { if (!E) return; S.openPos = [...E.open.values()].filter((p) => p.live).map((p) => JSON.parse(JSON.stringify(p))); save(); } const lastBar = {};
 function newEngine() {
-  const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: S.config.costs });
+  const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: S.config.costs, strategies: PAPER });
   e.onSignal = (sig) => { if (warm) { const p = E && E.open.get(sig.sym + sig.strategy); if (p) { p.live = true; keepOpen(); } log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
   e.onTrade = (tr) => { if (!warm) { if (tr.live && S.lastBarT && tr.t1 > S.lastBarT) GAP.push({ ...tr, gap: true }); return; } // closed while the bot was down: replayed from real bars, kept so a restart cannot hide a loss
     S.paperTrades.unshift(tr); if (S.paperTrades.length > 2000) S.paperTrades.length = 2000; keepOpen(); log('paper', `${tr.strategy} ${tr.sym} ${tr.side} ${tr.why.toUpperCase()} ${tr.pnl >= 0 ? '+' : ''}$${tr.pnl.toFixed(2)}`); if (tr.why === 'time') liveClose(tr); else liveMap.delete(tr.strategy + tr.sym); save(); };
@@ -114,7 +114,7 @@ async function warmup() {
   const merged = [];
   for (const s of Object.keys(SYMBOLS)) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
   merged.sort((x, y) => x[0] - y[0]);
-  let restored = false; const restore = () => { restored = true; E.open.clear(); for (const p of S.openPos || []) E.open.set(p.sym + p.strategy, p); };
+  let restored = false; const restore = () => { restored = true; E.open.clear(); for (const p of S.openPos || []) if (PAPER.includes(p.strategy)) E.open.set(p.sym + p.strategy, p); };
   for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { if (!restored && S.lastBarT && t > S.lastBarT) restore(); E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
   if (!restored) restore();
   for (const [k, p] of [...E.open]) if (!p.live) E.open.delete(k); // nothing the bot did not place itself
@@ -214,7 +214,7 @@ function startBacktest(months, costs, set) {
 // ---------- API ----------
 function snapshot() {
   const paper = {};
-  for (const s of Object.keys(ALL)) paper[s] = { name: ALL[s]().name, balance: E && warm ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
+  for (const s of Object.keys(ALL)) paper[s] = { name: ALL[s]().name, stopped: !PAPER.includes(s), balance: E && warm && E.acct[s] != null ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
   const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, ...(() => { const q = X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
