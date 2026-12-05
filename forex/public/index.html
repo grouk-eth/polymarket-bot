@@ -206,7 +206,7 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
   <div class="g4">
     <section class="pn">
       <div class="ph">Paper trades<span class="r" id="trN"></span></div>
-      <div class="scroll" style="max-height:340px"><table><thead><tr><th>Closed</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit</th><th>Exit by</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
+      <div class="scroll" style="max-height:340px"><table><thead><tr><th>Closed / Opened</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit / Now</th><th>Exit by / SL·TP</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
       <div class="ph" style="border-top:1px solid var(--ln)">Decision trace</div>
       <div class="log" id="log"></div>
     </section>
@@ -556,9 +556,13 @@ function decision(d) {
 
 // ---------- tables, log, admin ----------
 function tables(d) {
-  $('trN').textContent = `${d.paperTrades.length} SHOWN`;
-  $('trades').innerHTML = d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('')
-    : `<tr><td colspan="10" class="empty">${d.feed === 'none' ? 'No live price feed' : d.warm ? 'No paper trades yet' : 'Warming up'}</td></tr>`;
+  const orows = (d.open || []).map((o) => {
+    const l = d.last && d.last[o.sym], c = l ? l.c : null, dir = o.side === 'buy' ? 1 : -1, risk = Math.abs(o.entry - o.sl);
+    const r = c != null && risk ? ((c - o.entry) * dir) / risk : null;
+    return `<tr><td><span class="tag t-up">OPEN</span> ${md(o.t)}</td><td style="color:var(${SC[o.strategy]})">${SN[o.strategy]}</td><td>${o.sym}</td><td><span class="tag ${o.side === 'buy' ? 't-up' : 't-dn'}">${o.side.toUpperCase()}</span></td><td>${o.lots.toFixed(2)}</td><td>${px(o.sym, o.entry)}</td><td>${c != null ? px(o.sym, c) : '—'}</td><td>SL ${px(o.sym, o.sl)} / TP ${px(o.sym, o.tp)}</td><td>—</td><td class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '—' : r.toFixed(2)}</td></tr>`;
+  }).join('');
+  $('trN').textContent = `${(d.open || []).length} OPEN · ${d.paperTrades.length} CLOSED`;
+  $('trades').innerHTML = orows + (d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('') : (orows ? '<tr><td colspan="10" class="empty">No closed trades yet</td></tr>' : `<tr><td colspan="10" class="empty">${d.feed === 'none' ? 'No live price feed' : d.warm ? 'No paper trades yet' : 'Warming up'}</td></tr>`));
   const lg = d.decisions.slice(0, 120).map((x) => `<div class="l-${esc(x.type)}"><span class="dim">${hhmm(x.t)}</span><span>${esc(x.type.toUpperCase())}</span><span>${esc(x.msg)}</span></div>`).join('') || '<div class="empty" style="display:block">—</div>';
   if ($('log').dataset.k !== lg) { $('log').innerHTML = lg; $('log').dataset.k = lg; }
   $('killBtn').textContent = d.config.killed ? 'Allow live' : 'Stop live';
