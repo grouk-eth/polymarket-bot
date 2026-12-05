@@ -34,9 +34,13 @@ main{padding:10px;display:grid;gap:8px}
 .g1{display:grid;gap:8px;grid-template-columns:300px minmax(0,1fr) minmax(0,1.3fr)}
 .g3{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .g4{display:grid;gap:8px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.gA{display:grid;gap:8px;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:start}
+.gC{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);align-items:start}
+.sec{font:700 10px var(--f);letter-spacing:.24em;text-transform:uppercase;color:var(--dim);display:flex;align-items:center;gap:10px;margin:8px 2px 0}.sec::after{content:"";flex:1;height:1px;background:var(--ln)}
+@media(max-width:1180px){.gA,.gC{grid-template-columns:minmax(0,1fr)}}
 .col{display:grid;gap:8px;align-content:start}
 @media(max-width:1180px){.g1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.g1>.col:last-child{grid-column:1/-1}}
-@media(max-width:760px){.g1,.g3,.g4{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.g1,.g3,.g4,.gA,.gC{grid-template-columns:minmax(0,1fr)}}
 .pn{background:linear-gradient(180deg,var(--p2),var(--p) 120px);border:1px solid var(--ln);border-radius:3px;position:relative}
 .ph{display:flex;align-items:center;gap:8px;padding:7px 10px;font:700 11px var(--f);letter-spacing:.16em;text-transform:uppercase;flex-wrap:wrap}
 .ph::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink);box-shadow:0 0 8px var(--ink)}
@@ -117,9 +121,28 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
 </header>
 <div class="tape"><div class="badge">● LIVE FEED</div><div class="run"><div id="tape1"></div></div></div>
 <main>
-  <div class="g1">
+  <div class="sec">Trading desk</div>
+  <div class="gA">
     <div class="col">
-      <section class="pn">
+<section class="pn">
+        <div class="ph">Spot<div class="symtabs" id="tabs"></div></div>
+        <div class="spotline"><b id="spPx">—</b><span id="spChg" class="dim"></span><span class="dim" id="spSrc" style="margin-left:auto;font-size:10px"></span></div>
+        <div class="pb">
+          <div class="fig" style="height:190px"><canvas id="cSpot"></canvas></div>
+          <div class="fig" style="height:44px;margin-top:4px"><canvas id="cRsi"></canvas></div>
+        </div>
+      </section>
+<section class="pn">
+      <div class="ph">Open trades<span class="r" id="opN"></span></div>
+      <div class="scroll" style="max-height:220px"><table><thead><tr><th>Opened (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Now</th><th>SL</th><th>TP</th><th>Float $</th><th>R</th></tr></thead><tbody id="opens"></tbody></table></div>
+    </section>
+<section class="pn">
+      <div class="ph">Closed trades<span class="r" id="trN"></span></div>
+      <div class="scroll" style="max-height:300px"><table><thead><tr><th>Closed (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit</th><th>Exit by</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
+    </section>
+</div>
+    <div class="col">
+<section class="pn">
         <div class="ph">Wallet · Paper<span class="r red" id="wSrc">PAPER</span></div>
         <div class="pb">
           <div class="lbl">All-time PnL</div>
@@ -129,34 +152,45 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
           <div class="kv"><div><span class="lbl">Open</span><b id="wOpen">0</b></div><div><span class="lbl">Risk / tr</span><b id="wRisk">—</b></div><div><span class="lbl">Balance</span><b id="wBal">—</b></div></div>
         </div>
       </section>
-      <section class="pn">
-        <div class="ph">R per trade<span class="r" id="hSrc"></span></div>
-        <div class="pb"><div class="fig" style="height:150px"><canvas id="cHist"></canvas></div></div>
-      </section>
-    </div>
+<section class="pn">
+      <div class="ph">Profit<span class="r" id="pfSrc"></span></div>
+      <div class="kv" id="pfKv" style="margin:8px 12px"></div>
+      <div class="scroll" style="margin:6px 0 10px"><table><thead><tr><th>Strategy</th><th>Closed</th><th>Win</th><th>PF</th><th>Realized</th><th>Floating</th><th>Balance</th></tr></thead><tbody id="pfRows"></tbody></table></div>
+    </section>
+</div>
+  </div>
+
+  <div class="sec">Signals</div>
+  <div class="g3">
     <div class="col">
-      <section class="pn">
-        <div class="ph">Spot<div class="symtabs" id="tabs"></div></div>
-        <div class="spotline"><b id="spPx">—</b><span id="spChg" class="dim"></span><span class="dim" id="spSrc" style="margin-left:auto;font-size:10px"></span></div>
-        <div class="pb">
-          <div class="fig" style="height:190px"><canvas id="cSpot"></canvas></div>
-          <div class="fig" style="height:44px;margin-top:4px"><canvas id="cRsi"></canvas></div>
-        </div>
-      </section>
-      <section class="pn">
+<section class="pn">
+      <div class="ph">Signal decision · <span id="sdSym"></span><span class="r" id="sdTime"></span></div>
+      <div class="pb">
+        <div class="stack" id="stack"></div>
+        <div class="state" id="state"></div>
+        <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Strategy</th><th>Trades</th><th>Win</th><th>PF</th><th>t-stat</th><th>First 60%</th><th>Last 40%</th><th>Verdict</th></tr></thead><tbody id="btRows"></tbody></table></div>
+      </div>
+    </section>
+</div>
+    <div class="col">
+<section class="pn">
         <div class="ph">Levels · <span id="lvSym"></span><span class="r" id="lvAtr"></span></div>
         <div class="pb"><div class="ladder" id="ladder"></div></div>
       </section>
-    </div>
-    <div class="col">
-      <section class="pn">
+<section class="pn">
         <div class="ph">Risk estimator<span class="r" id="atrNow"></span></div>
         <div class="pb" style="display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px">
           <div class="fig" style="height:180px"><canvas id="cAtr"></canvas></div>
           <div class="statcol" id="spreads"></div>
         </div>
       </section>
-      <section class="pn">
+</div>
+  </div>
+
+  <div class="sec">Research</div>
+  <div class="g3">
+    <div class="col">
+<section class="pn">
         <div class="ph">Backtest edge<div class="symtabs" id="btTabs" style="margin-left:10px"></div><span class="r" id="btMeta" style="margin-left:auto"></span></div>
         <div class="pb">
           <div id="btProg" hidden><div class="prog"><i id="btBar" style="width:0"></i></div><div class="lbl" id="btProgTxt"></div></div>
@@ -166,24 +200,9 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
           </div>
         </div>
       </section>
-    </div>
-  </div>
-
-  <section class="pn">
-    <div class="ph">Neural shell<span class="r" id="nsMeta"></span></div>
-    <div class="neural" id="neural">
-      <svg class="wires" id="wires"></svg>
-      <div class="inputs" id="inputs"></div>
-      <div class="sphere" id="sphereBox">
-        <div class="axis"></div><div class="ul up" style="top:0">(UP)</div><div class="ul gold" style="bottom:0">(DN)</div>
-        <canvas id="cSphere" style="position:absolute;inset:0;width:100%;height:100%"></canvas>
-      </div>
-      <div class="orbit" id="orbit"></div>
-    </div>
-  </section>
-
-  <div class="g3">
-    <section class="pn">
+</div>
+    <div class="col">
+<section class="pn">
       <div class="ph">Edge significance<span class="r" id="esMeta"></span></div>
       <div class="pb">
         <div class="heat" id="heat"></div>
@@ -193,29 +212,23 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
         </div>
       </div>
     </section>
-    <section class="pn">
-      <div class="ph">Signal decision · <span id="sdSym"></span><span class="r" id="sdTime"></span></div>
-      <div class="pb">
-        <div class="stack" id="stack"></div>
-        <div class="state" id="state"></div>
-        <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Strategy</th><th>Trades</th><th>Win</th><th>PF</th><th>t-stat</th><th>First 60%</th><th>Last 40%</th><th>Verdict</th></tr></thead><tbody id="btRows"></tbody></table></div>
-      </div>
-    </section>
+<section class="pn">
+        <div class="ph">R per trade<span class="r" id="hSrc"></span></div>
+        <div class="pb"><div class="fig" style="height:150px"><canvas id="cHist"></canvas></div></div>
+      </section>
+</div>
   </div>
 
-  <div class="g4">
-    <section class="pn">
-      <div class="ph">Profit<span class="r" id="pfSrc"></span></div>
-      <div class="kv" id="pfKv" style="margin:8px 12px"></div>
-      <div class="scroll" style="margin:6px 0 10px"><table><thead><tr><th>Strategy</th><th>Closed</th><th>Win</th><th>PF</th><th>Realized</th><th>Floating</th><th>Balance</th></tr></thead><tbody id="pfRows"></tbody></table></div>
-      <div class="ph" style="border-top:1px solid var(--ln)">Open trades<span class="r" id="opN"></span></div>
-      <div class="scroll" style="max-height:220px"><table><thead><tr><th>Opened (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Now</th><th>SL</th><th>TP</th><th>Float $</th><th>R</th></tr></thead><tbody id="opens"></tbody></table></div>
-      <div class="ph" style="border-top:1px solid var(--ln)">Closed trades<span class="r" id="trN"></span></div>
-      <div class="scroll" style="max-height:300px"><table><thead><tr><th>Closed (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit</th><th>Exit by</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
-      <div class="ph" style="border-top:1px solid var(--ln)">Decision trace</div>
+  <div class="sec">System</div>
+  <div class="gA" style="align-items:stretch">
+    <div class="col" style="align-content:stretch">
+<section class="pn">
+      <div class="ph">Decision trace</div>
       <div class="log" id="log"></div>
     </section>
-    <section class="pn">
+</div>
+    <div class="col">
+<section class="pn">
       <div class="ph">Admin<span class="r" id="adm">locked</span></div>
       <div class="pb">
         <form id="admin">
@@ -238,7 +251,22 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
         </form>
       </div>
     </section>
+</div>
   </div>
+
+  <div class="sec">Neural shell</div>
+  <section class="pn">
+    <div class="ph">Neural shell<span class="r" id="nsMeta"></span></div>
+    <div class="neural" id="neural">
+      <svg class="wires" id="wires"></svg>
+      <div class="inputs" id="inputs"></div>
+      <div class="sphere" id="sphereBox">
+        <div class="axis"></div><div class="ul up" style="top:0">(UP)</div><div class="ul gold" style="bottom:0">(DN)</div>
+        <canvas id="cSphere" style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+      </div>
+      <div class="orbit" id="orbit"></div>
+    </div>
+  </section>
 </main>
 <div class="tape" style="border-top:1px solid var(--ln)"><div class="badge b2">BACKTEST</div><div class="run"><div id="tape2" style="animation-duration:80s"></div></div></div>
 <script>
@@ -328,7 +356,7 @@ function wallet(d) {
   $('wPnl').textContent = money(pnl, true); $('wPnl').className = 'pnl ' + (pnl >= 0 ? 'glow-up' : 'glow-dn');
   $('wAvg').innerHTML = `${pnl >= 0 ? '▲' : '▼'} Avg trade <span style="color:var(--ink)">${trades ? money(pnl / trades, true) : '—'}</span>`;
   $('wTr').textContent = trades; $('wWin').textContent = n ? (wins / n * 100).toFixed(1) + '%' : '—'; $('wPf').textContent = gl ? num(gp / gl) : '—';
-  $('wOpen').textContent = d.open.length; $('wRisk').textContent = d.config.riskPct + '%'; $('wBal').textContent = '$' + Math.round(start * P.length + pnl).toLocaleString('en-US');
+  $('wOpen').textContent = d.open.length; $('wRisk').textContent = d.config.riskPct + '%'; $('wBal').textContent = '$' + start.toLocaleString('en-US') + ' × ' + P.length;
   $('wSrc').textContent = d.feed === 'none' ? 'NO LIVE FEED' : d.warm ? (d.feed === 'yahoo' ? 'LIVE PRICES' : 'EXNESS PRICES') : 'WARMING UP';
   let bins = null, src = '';
   if (T.length >= 20) { bins = new Array(29).fill(0); for (const t of T) bins[Math.max(0, Math.min(28, Math.floor((t.r + 2) * 4)))]++; src = 'PAPER'; }
