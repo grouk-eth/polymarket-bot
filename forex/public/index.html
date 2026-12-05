@@ -205,8 +205,13 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
 
   <div class="g4">
     <section class="pn">
-      <div class="ph">Paper trades<span class="r" id="trN"></span></div>
-      <div class="scroll" style="max-height:340px"><table><thead><tr><th>Closed / Opened</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit / Now</th><th>Exit by / SL·TP</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
+      <div class="ph">Profit<span class="r" id="pfSrc"></span></div>
+      <div class="kv" id="pfKv" style="margin:8px 12px"></div>
+      <div class="scroll" style="margin:6px 0 10px"><table><thead><tr><th>Strategy</th><th>Closed</th><th>Win</th><th>PF</th><th>Realized</th><th>Floating</th><th>Balance</th></tr></thead><tbody id="pfRows"></tbody></table></div>
+      <div class="ph" style="border-top:1px solid var(--ln)">Open trades<span class="r" id="opN"></span></div>
+      <div class="scroll" style="max-height:220px"><table><thead><tr><th>Opened (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Now</th><th>SL</th><th>TP</th><th>Float $</th><th>R</th></tr></thead><tbody id="opens"></tbody></table></div>
+      <div class="ph" style="border-top:1px solid var(--ln)">Closed trades<span class="r" id="trN"></span></div>
+      <div class="scroll" style="max-height:300px"><table><thead><tr><th>Closed (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit</th><th>Exit by</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
       <div class="ph" style="border-top:1px solid var(--ln)">Decision trace</div>
       <div class="log" id="log"></div>
     </section>
@@ -557,13 +562,23 @@ function decision(d) {
 
 // ---------- tables, log, admin ----------
 function tables(d) {
-  const orows = (d.open || []).map((o) => {
-    const l = d.last && d.last[o.sym], c = l ? l.c : null, dir = o.side === 'buy' ? 1 : -1, risk = Math.abs(o.entry - o.sl);
-    const r = c != null && risk ? ((c - o.entry) * dir) / risk : null;
-    return `<tr><td><span class="tag t-up">OPEN</span> ${md(o.t)}</td><td style="color:var(${SC[o.strategy]})">${SN[o.strategy]}</td><td>${o.sym}</td><td><span class="tag ${o.side === 'buy' ? 't-up' : 't-dn'}">${o.side.toUpperCase()}</span></td><td>${o.lots.toFixed(2)}</td><td>${px(o.sym, o.entry)}</td><td>${c != null ? px(o.sym, c) : '—'}</td><td>SL ${px(o.sym, o.sl)} / TP ${px(o.sym, o.tp)}</td><td>—</td><td class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '—' : r.toFixed(2)}</td></tr>`;
-  }).join('');
-  $('trN').textContent = `${(d.open || []).length} OPEN · ${d.paperTrades.length} CLOSED`;
-  $('trades').innerHTML = orows + (d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('') : (orows ? '<tr><td colspan="10" class="empty">No closed trades yet</td></tr>' : `<tr><td colspan="10" class="empty">${d.feed === 'none' ? 'No live price feed' : d.warm ? 'No paper trades yet' : 'Warming up'}</td></tr>`));
+  const open = d.open || [];
+  $('opN').textContent = `${open.length} OPEN`;
+  $('opens').innerHTML = open.length ? open.map((o) => {
+    const dir = o.side === 'buy' ? 1 : -1, risk = Math.abs(o.entry - o.sl), r = o.px != null && risk ? ((o.px - o.entry) * dir) / risk : null;
+    return `<tr><td>${md(o.t)}</td><td style="color:var(${SC[o.strategy]})">${SN[o.strategy]}</td><td>${o.sym}</td><td><span class="tag ${o.side === 'buy' ? 't-up' : 't-dn'}">${o.side.toUpperCase()}</span></td><td>${o.lots.toFixed(2)}</td><td>${px(o.sym, o.entry)}</td><td>${o.px != null ? px(o.sym, o.px) : '—'}</td><td class="dn">${px(o.sym, o.sl)}</td><td class="up">${px(o.sym, o.tp)}</td><td class="${o.upnl == null ? '' : o.upnl >= 0 ? 'up' : 'dn'}">${o.upnl == null ? '—' : money(o.upnl, true)}</td><td class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '—' : r.toFixed(2)}</td></tr>`;
+  }).join('') : `<tr><td colspan="11" class="empty">${d.feed === 'none' ? 'No live price feed' : d.warm ? 'No open trades' : 'Warming up'}</td></tr>`;
+  $('trN').textContent = `${d.paperTrades.length} CLOSED`;
+  $('trades').innerHTML = d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('')
+    : `<tr><td colspan="10" class="empty">${d.warm ? 'No closed trades yet' : 'Warming up'}</td></tr>`;
+  const PP = d.paper, start = d.config.paperBalance, keys = Object.keys(PP);
+  const real = keys.reduce((a, k) => a + (PP[k].balance - start), 0), flo = open.reduce((a, o) => a + (o.upnl || 0), 0);
+  const day = IST(d.now).slice(0, 10), today = d.paperTrades.filter((t) => IST(t.t1).slice(0, 10) === day).reduce((a, t) => a + t.pnl, 0);
+  const best = d.paperTrades.reduce((a, t) => Math.max(a, t.pnl), 0), worst = d.paperTrades.reduce((a, t) => Math.min(a, t.pnl), 0);
+  const cl = (v) => (v >= 0 ? 'up' : 'dn'), kv = (l, v, c) => `<div><small class="dim">${l}</small><b class="${c || ''}">${v}</b></div>`;
+  $('pfKv').innerHTML = kv('REALIZED', money(real, true), cl(real)) + kv('FLOATING', money(flo, true), cl(flo)) + kv('TOTAL', money(real + flo, true), cl(real + flo)) + kv('TODAY (IST)', money(today, true), cl(today)) + kv('BEST TRADE', best ? money(best, true) : '—', 'up') + kv('WORST TRADE', worst ? money(worst, true) : '—', 'dn');
+  $('pfSrc').textContent = `${keys.length} STRATEGIES · $${start.toLocaleString('en-US')} EACH`;
+  $('pfRows').innerHTML = keys.map((k) => { const p = PP[k], fl = open.filter((o) => o.strategy === k).reduce((a, o) => a + (o.upnl || 0), 0), rl = p.balance - start; return `<tr><td style="color:var(${SC[k]})">${SN[k]}</td><td>${p.trades || 0}</td><td>${p.trades ? (p.winRate * 100).toFixed(0) + '%' : '—'}</td><td>${p.trades ? num(p.pf) : '—'}</td><td class="${cl(rl)}">${money(rl, true)}</td><td class="${cl(fl)}">${money(fl, true)}</td><td>${money(p.balance + fl)}</td></tr>`; }).join('');
   const lg = d.decisions.slice(0, 120).map((x) => `<div class="l-${esc(x.type)}"><span class="dim">${hhmm(x.t)}</span><span>${esc(x.type.toUpperCase())}</span><span>${esc(x.msg)}</span></div>`).join('') || '<div class="empty" style="display:block">—</div>';
   if ($('log').dataset.k !== lg) { $('log').innerHTML = lg; $('log').dataset.k = lg; }
   $('killBtn').textContent = d.config.killed ? 'Allow live' : 'Stop live';
