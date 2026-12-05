@@ -97,5 +97,20 @@ function scalp(sym) {
   };
 }
 
-const ALL = { trend, london, meanrev, scalp };
+// 5) Same entries as "trend", but fixed exits: SL 50 pips, TP 100 pips (FX and gold only; a "pip" is meaningless for crypto).
+// Gold pip = 0.1 (so $5 / $10). Added as a variant to test the fixed-pip idea against the ATR-based exits, not to replace them.
+function trendfix(sym) {
+  const PIP = { EURUSD: 0.0001, GBPUSD: 0.0001, USDJPY: 0.01, XAUUSD: 0.1 };
+  const base = trend();
+  return {
+    id: 'trendfix', name: 'Trend, fixed 50/100 pips', tf: 60,
+    onBar(b) {
+      const sig = base.onBar(b); const pip = PIP[sym];
+      if (!sig || !pip) return null;
+      return sig.side === 'buy' ? { side: 'buy', sl: b.c - 50 * pip, tp: b.c + 100 * pip } : { side: 'sell', sl: b.c + 50 * pip, tp: b.c - 100 * pip };
+    },
+  };
+}
+
+const ALL = { trend, london, meanrev, scalp, trendfix };
 module.exports = { ALL };

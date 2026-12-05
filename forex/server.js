@@ -142,7 +142,7 @@ function liveFx() {
 const liveMap = new Map(); // strategy+sym -> {positionId}
 async function liveOpen(sig) {
   const c = S.config;
-  if (!LIVE_ALLOWED || !ex || c.killed || sig.strategy === 'scalp' || !c.live[sig.strategy]) return; // scalps are paper/backtest only
+  if (!LIVE_ALLOWED || !ex || c.killed || ['scalp', 'trendfix'].includes(sig.strategy) || !c.live[sig.strategy]) return; // experiments are paper/backtest only
   try {
     const st = await ex.snapshot(); const eq = Number(st.account_state?.equity);
     const today = new Date().toISOString().slice(0, 10);
@@ -228,7 +228,7 @@ http.createServer(async (req, res) => {
     if (act === 'config') {
       for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) if (b[k] != null && Number.isFinite(Number(b[k])) && Number(b[k]) >= 0) c[k] = Number(b[k]);
       if (['standard', 'raw', 'stress'].includes(b.costs)) c.costs = b.costs;
-      if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (s !== 'scalp' && typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
+      if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (!['scalp', 'trendfix'].includes(s) && typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
       c.riskPct = Math.min(c.riskPct, 2); log('admin', 'Settings updated'); save(); return send(res, 200, { ok: true });
     }
     if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
