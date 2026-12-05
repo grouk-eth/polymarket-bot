@@ -1,13 +1,18 @@
 #!/bin/bash
-# One-time server setup for Hetzner (Ubuntu 24.04). Paste this whole file into
-# "Cloud config / User data" when creating the server. Edit the two lines below first.
-ADMIN_TOKEN="CHANGE_ME_long_password"
-GITHUB_TOKEN="PASTE_GITHUB_READ_TOKEN"
+# One-time server setup (Ubuntu 24.04; Hetzner or DigitalOcean). Two ways to use it as startup script/user data:
+#  a) paste this whole file and edit ADMIN_TOKEN (and GITHUB_TOKEN if the repo is private), or
+#  b) public repo: paste only these 3 lines
+#       #!/bin/bash
+#       export ADMIN_TOKEN="your-long-password"
+#       curl -fsSL https://raw.githubusercontent.com/grouk-eth/polymarket-bot/main/deploy/hetzner-setup.sh | bash
+ADMIN_TOKEN="${ADMIN_TOKEN:-CHANGE_ME_long_password}"
+GITHUB_TOKEN="${GITHUB_TOKEN:-}"
 
 REPO="grouk-eth/polymarket-bot"
 APP=/opt/paperbot/app
 set -euo pipefail
 exec > /var/log/paperbot-setup.log 2>&1
+if [ "$ADMIN_TOKEN" = "CHANGE_ME_long_password" ]; then echo "ADMIN_TOKEN not set"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 
 # --- packages: git, firewall, Node 22, Caddy (HTTPS) ---
@@ -23,7 +28,11 @@ apt-get install -y caddy
 # --- app user and code ---
 id paperbot >/dev/null 2>&1 || useradd -r -m -d /opt/paperbot -s /usr/sbin/nologin paperbot
 if [ ! -d "$APP/.git" ]; then
-  runuser -u paperbot -- git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/${REPO}.git" "$APP"
+  if [ -n "$GITHUB_TOKEN" ] && [ "$GITHUB_TOKEN" != "PASTE_GITHUB_READ_TOKEN" ]; then
+    runuser -u paperbot -- git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/${REPO}.git" "$APP"
+  else
+    runuser -u paperbot -- git clone "https://github.com/${REPO}.git" "$APP"
+  fi
 fi
 
 # --- secrets live only on this server ---
