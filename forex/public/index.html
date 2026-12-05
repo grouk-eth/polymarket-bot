@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FX Desk</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#050505;--p:#0a0a0a;--p2:#101010;--ln:#1a1a1a;--ln2:#2a2a2a;--ink:#e8e8e8;--dim:#7d7d7d;--dim2:#4a4a4a;--blue:#2de2e6;--blue2:#2de2e6;--cy:#2de2e6;--up:#19e57a;--dn:#ff3b4e;--gold:#f8b800;--vio:#c77dff;--f:'JetBrains Mono',ui-monospace,monospace}
 *{box-sizing:border-box;min-width:0}
@@ -108,6 +108,60 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
 .msg{font:600 11px var(--f);min-height:15px}
 .empty{padding:18px;text-align:center;color:var(--dim)}
 .leg{display:flex;gap:12px;flex-wrap:wrap;font:600 10px var(--f);color:var(--dim)}.leg i{display:inline-block;width:10px;height:2px;margin-right:5px;vertical-align:middle}
+
+/* ---- professional pass: calmer palette, readable type, no glow ---- */
+:root{--bg:#0c0d0f;--p:#131416;--p2:#131416;--ln:#222327;--ln2:#33353a;--ink:#e7e8ea;--dim:#8b8e96;--dim2:#5d6068;--blue:#62b6c2;--blue2:#62b6c2;--cy:#62b6c2;--up:#4fb883;--dn:#e5666e;--gold:#d6a550;--vio:#a58bd6;--f:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+html,body{font:400 13px/1.5 var(--f)}
+body{background-image:none}
+.glow-up,.glow-dn{text-shadow:none}
+main{padding:16px 20px 28px;gap:14px;max-width:1720px;margin:0 auto}
+.g1,.g3,.g4,.gA,.gC,.col{gap:14px}
+.pn{background:var(--p);border:1px solid var(--ln);border-radius:8px}
+.ph{padding:12px 14px 8px;font:600 13px var(--f);letter-spacing:0;text-transform:none;gap:10px}
+.ph::before{width:3px;height:14px;border-radius:2px;background:var(--cy);box-shadow:none}
+.ph .r{font:500 11px var(--f);letter-spacing:.02em}
+.pb{padding:4px 14px 14px}
+.sec{font:600 11px var(--f);letter-spacing:.14em;color:var(--dim);margin:14px 2px 0}
+header{padding:10px 20px;background:#0f1012;border-bottom:1px solid var(--ln)}
+.logo{box-shadow:none;border-radius:7px}
+.brand b{font:600 15px var(--f);letter-spacing:0}.brand small{font-size:10px;letter-spacing:.1em}
+.hs small{font-size:10px;letter-spacing:.06em}.hs b{font:600 14px var(--f)}
+.clock{font:600 16px var(--f);letter-spacing:0}
+.tag{font:600 10px var(--f);letter-spacing:.04em;border-radius:4px;padding:2px 7px}
+.tape{background:#0f1012;height:28px}.tape .badge{background:#8a3a40;font:600 10px var(--f);letter-spacing:.08em}.tape .badge.b2{background:var(--ln2)}
+.tape .run div{font:500 11px var(--f)}
+table{font:500 12px var(--f)}
+th{background:#17181b;font:600 11px var(--f);letter-spacing:.03em;text-transform:none;color:var(--dim);border-right:none;padding:9px 10px}
+td{padding:9px 10px}
+tr:hover td{background:#18191c}
+label{font:500 11px var(--f);letter-spacing:.02em;text-transform:none}
+input,select{border-radius:6px;background:#0c0d0f;height:36px}
+button.b{border-radius:6px;font:600 12px var(--f);letter-spacing:.02em;text-transform:none;height:36px}
+button.b.pri{color:#06191c}
+.lbl{font:500 11px var(--f);letter-spacing:.04em}
+.symtabs button{border-radius:5px;font:600 11px var(--f);letter-spacing:.02em;padding:3px 9px}
+.kv small,.statcol small{font:500 11px var(--f);letter-spacing:.03em}
+.kv b{font:600 16px var(--f)}
+.pnl{font:700 clamp(30px,3.2vw,40px)/1.05 var(--f);letter-spacing:0}
+.spotline b{font:700 24px var(--f)}
+.stack{font:500 12px var(--f)}
+.state div{border-radius:6px;background:#0f1012}
+.log{font:500 12px var(--f)}
+.focus{box-shadow:none;border-radius:6px;background:#0f1012}
+.inp,.ev{border-radius:6px;background:#0f1012}
+.prog i{box-shadow:none}
+.ladder{font:500 12px var(--f)}.ladder .row .nm{font-size:11px;letter-spacing:.03em}
+.chk label{border-radius:6px}
+
+/* live indicators */
+.ld{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:7px;vertical-align:middle;animation:ldp 1.6s ease-out infinite}
+.ld.off{background:var(--dim2);animation:none}
+@keyframes ldp{0%{box-shadow:0 0 0 0 rgba(79,184,131,.55)}100%{box-shadow:0 0 0 7px rgba(79,184,131,0)}}
+@keyframes flu{from{background:rgba(79,184,131,.38)}to{background:transparent}}
+@keyframes fld{from{background:rgba(229,102,110,.38)}to{background:transparent}}
+.fl-up{animation:flu .9s ease-out}.fl-dn{animation:fld .9s ease-out}
+.ph .r.red{color:var(--ink)}.ph .r.red::before{content:none}
+@media (prefers-reduced-motion:reduce){.ld,.fl-up,.fl-dn{animation:none}}
 </style>
 </head>
 <body>
@@ -159,6 +213,20 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
     </section>
 </div>
   </div>
+
+  <div class="sec">Neural shell</div>
+  <section class="pn">
+    <div class="ph">Neural shell<span class="r" id="nsMeta"></span></div>
+    <div class="neural" id="neural">
+      <svg class="wires" id="wires"></svg>
+      <div class="inputs" id="inputs"></div>
+      <div class="sphere" id="sphereBox">
+        <div class="axis"></div><div class="ul up" style="top:0">(UP)</div><div class="ul gold" style="bottom:0">(DN)</div>
+        <canvas id="cSphere" style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+      </div>
+      <div class="orbit" id="orbit"></div>
+    </div>
+  </section>
 
   <div class="sec">Signals</div>
   <div class="g3">
@@ -254,19 +322,6 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
 </div>
   </div>
 
-  <div class="sec">Neural shell</div>
-  <section class="pn">
-    <div class="ph">Neural shell<span class="r" id="nsMeta"></span></div>
-    <div class="neural" id="neural">
-      <svg class="wires" id="wires"></svg>
-      <div class="inputs" id="inputs"></div>
-      <div class="sphere" id="sphereBox">
-        <div class="axis"></div><div class="ul up" style="top:0">(UP)</div><div class="ul gold" style="bottom:0">(DN)</div>
-        <canvas id="cSphere" style="position:absolute;inset:0;width:100%;height:100%"></canvas>
-      </div>
-      <div class="orbit" id="orbit"></div>
-    </div>
-  </section>
 </main>
 <div class="tape" style="border-top:1px solid var(--ln)"><div class="badge b2">BACKTEST</div><div class="run"><div id="tape2" style="animation-duration:80s"></div></div></div>
 <script>
@@ -294,6 +349,14 @@ let SYM = 'EURUSD';
 try { SYM = localStorage.getItem('fx-sym') || 'EURUSD'; token = localStorage.getItem('fx-token') || ''; } catch {}
 if (!SYMS.includes(SYM)) SYM = 'EURUSD';
 $('token').value = token;
+
+// a value that changed flashes green (up) or red (down); elements carry data-fk (key) and data-fv (value)
+const PREV = new Map();
+function flashAll(root) {
+  root.querySelectorAll('[data-fk]').forEach((el) => { const k = el.dataset.fk, v = Number(el.dataset.fv), p = PREV.get(k); PREV.set(k, v); if (p != null && v !== p) el.classList.add(v > p ? 'fl-up' : 'fl-dn'); });
+}
+function tickFlash(el, key, v) { const p = PREV.get(key); PREV.set(key, v); if (p != null && v !== p) { el.classList.remove('fl-up', 'fl-dn'); void el.offsetWidth; el.classList.add(v > p ? 'fl-up' : 'fl-dn'); } }
+const anyLive = (d) => SYMS.some((s) => d.last[s] && d.last[s].live);
 
 function fit(c) {
   const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
@@ -333,8 +396,9 @@ function calc() {
 function header(d) {
   $('clock').textContent = IST(d.now).slice(11, 19) + ' IST';
   const armed = d.liveAllowed && !d.config.killed && Object.values(d.config.live).some(Boolean);
-  $('hstats').innerHTML = SYMS.map((s) => { const l = d.last[s]; const fresh = l && l.live && l.lt && d.now - l.lt < 30000; return `<div class="hs"><small>${s}${fresh ? ' <span class="up" style="font-size:8px">●</span>' : ''}${l && l.src === 'history' ? ' <span class="tag t-dim">D-1</span>' : ''}</small><b>${l ? px(s, l.c) : '—'}</b></div>`; }).join('')
+  $('hstats').innerHTML = SYMS.map((s) => { const l = d.last[s]; const fresh = l && l.live && l.lt && d.now - l.lt < 30000; return `<div class="hs"><small><span class="ld${fresh ? '' : ' off'}" style="margin-right:5px"></span>${s}${l && l.src === 'history' ? ' <span class="tag t-dim">D-1</span>' : ''}</small><b data-fk="h-${s}" data-fv="${l ? l.c : ''}">${l ? px(s, l.c) : '—'}</b></div>`; }).join('')
     + `<div class="hs"><small>MODE</small><b class="${armed ? 'dn' : 'gold'}">${armed ? 'LIVE' : 'PAPER'}</b></div>`;
+  flashAll($('hstats'));
   const st = d.exness.status;
   $('exTag').className = 'tag ' + (st === 'connected' ? 't-up' : d.feed === 'yahoo' ? 't-cy' : st === 'error' ? 't-dn' : 't-dim');
   $('exTag').textContent = st === 'connected' ? 'EXNESS ' + (d.exness.account?.id || '') : d.feed === 'yahoo' ? 'FEED · LIVE' : st === 'error' ? 'EXNESS · ERROR' : 'NO LIVE FEED';
@@ -357,7 +421,7 @@ function wallet(d) {
   $('wAvg').innerHTML = `${pnl >= 0 ? '▲' : '▼'} Avg trade <span style="color:var(--ink)">${trades ? money(pnl / trades, true) : '—'}</span>`;
   $('wTr').textContent = trades; $('wWin').textContent = n ? (wins / n * 100).toFixed(1) + '%' : '—'; $('wPf').textContent = gl ? num(gp / gl) : '—';
   $('wOpen').textContent = d.open.length; $('wRisk').textContent = d.config.riskPct + '%'; $('wBal').textContent = '$' + start.toLocaleString('en-US') + ' × ' + P.length;
-  $('wSrc').textContent = d.feed === 'none' ? 'NO LIVE FEED' : d.warm ? (d.feed === 'yahoo' ? 'LIVE PRICES' : 'EXNESS PRICES') : 'WARMING UP';
+  { const lv = anyLive(d); $('wSrc').innerHTML = `<span class="ld${d.feed !== 'none' && d.warm && lv ? '' : ' off'}"></span>` + (d.feed === 'none' ? 'NO LIVE FEED' : !d.warm ? 'WARMING UP' : (lv ? 'LIVE' : 'MARKET CLOSED · LAST PRICES') + (d.feed === 'exness' ? ' · EXNESS' : '')); }
   let bins = null, src = '';
   if (T.length >= 20) { bins = new Array(29).fill(0); for (const t of T) bins[Math.max(0, Math.min(28, Math.floor((t.r + 2) * 4)))]++; src = 'PAPER'; }
   else if (results(d).length) { bins = new Array(29).fill(0); for (const [, r] of results(d)) for (const s of Object.values(r.strategies)) (s.rHist || []).forEach((v, i) => (bins[i] += v)); src = 'BACKTEST'; if (!bins.some(Boolean)) bins = null; }
@@ -400,8 +464,10 @@ function drawSpot() {
   line(g2, rs.map((v, i) => [X(i), Yr(v)]), cv('--vio'), 1.4, 6);
   g2.fillStyle = cv('--dim'); g2.font = '600 9px JetBrains Mono'; g2.fillText('RSI 14', W2 - pad.r + 6, 12); g2.fillStyle = cv('--vio'); g2.font = '700 11px JetBrains Mono'; g2.fillText(rs[rs.length - 1].toFixed(1), W2 - pad.r + 6, 28);
   const c0 = IND.c[Math.max(0, IND.c.length - 97)], chg = (L.c - c0) / c0 * 100;
-  $('spPx').textContent = px(SYM, L.c); $('spChg').textContent = pct(chg, 2) + ' 24H'; $('spChg').className = chg >= 0 ? 'up' : 'dn';
-  $('spSrc').textContent = ({ exness: livePx() == null ? 'EXNESS' : /BTC|ETH/.test(SYM) ? 'EXNESS BARS · BINANCE TICK' : 'EXNESS BARS · YAHOO TICK', yahoo: /BTC|ETH/.test(SYM) ? 'BINANCE · LIVE' : SYM === 'XAUUSD' ? 'YAHOO · GOLD FUTURES' : 'YAHOO · LIVE' }[CB.src] || 'DUKASCOPY · D-1') + ' · ' + md(L.t);
+  $('spPx').textContent = px(SYM, L.c); tickFlash($('spPx'), 'sp-' + SYM, L.c); $('spChg').textContent = pct(chg, 2) + ' 24H'; $('spChg').className = chg >= 0 ? 'up' : 'dn';
+  { const lt = D && D.last && D.last[SYM] && D.last[SYM].lt, lv = livePx() != null, age = lt ? Math.max(0, Math.round((D.now - lt) / 1000)) : null;
+  const lbl = ({ exness: livePx() == null ? 'EXNESS' : /BTC|ETH/.test(SYM) ? 'EXNESS BARS · BINANCE TICK' : 'EXNESS BARS · YAHOO TICK', yahoo: /BTC|ETH/.test(SYM) ? 'BINANCE' : SYM === 'XAUUSD' ? 'YAHOO · GOLD FUTURES' : 'YAHOO' }[CB.src] || 'DUKASCOPY · D-1');
+  $('spSrc').innerHTML = `<span class="ld${lv ? '' : ' off'}"></span>${lbl} · ${lv ? 'LIVE ' + age + 's' : 'NOT LIVE · ' + md(L.t) + ' IST'}`; }
 }
 function drawLadder() {
   $('lvSym').textContent = SYM;
@@ -591,11 +657,12 @@ function decision(d) {
 // ---------- tables, log, admin ----------
 function tables(d) {
   const open = d.open || [];
-  $('opN').textContent = `${open.length} OPEN`;
+  $('opN').innerHTML = `<span class="ld${anyLive(d) ? '' : ' off'}"></span>${open.length} OPEN`;
   $('opens').innerHTML = open.length ? open.map((o) => {
     const dir = o.side === 'buy' ? 1 : -1, risk = Math.abs(o.entry - o.sl), r = o.px != null && risk ? ((o.px - o.entry) * dir) / risk : null;
-    return `<tr><td>${md(o.t)}</td><td style="color:var(${SC[o.strategy]})">${SN[o.strategy]}</td><td>${o.sym}</td><td><span class="tag ${o.side === 'buy' ? 't-up' : 't-dn'}">${o.side.toUpperCase()}</span></td><td>${o.lots.toFixed(2)}</td><td>${px(o.sym, o.entry)}</td><td>${o.px != null ? px(o.sym, o.px) : '—'}</td><td class="dn">${px(o.sym, o.sl)}</td><td class="up">${px(o.sym, o.tp)}</td><td class="${o.upnl == null ? '' : o.upnl >= 0 ? 'up' : 'dn'}">${o.upnl == null ? '—' : money(o.upnl, true)}</td><td class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '—' : r.toFixed(2)}</td></tr>`;
+    return `<tr><td>${md(o.t)}</td><td style="color:var(${SC[o.strategy]})">${SN[o.strategy]}</td><td>${o.sym}</td><td><span class="tag ${o.side === 'buy' ? 't-up' : 't-dn'}">${o.side.toUpperCase()}</span></td><td>${o.lots.toFixed(2)}</td><td>${px(o.sym, o.entry)}</td><td data-fk="n-${o.strategy}${o.sym}" data-fv="${o.px != null ? o.px : ''}">${o.px != null ? px(o.sym, o.px) : '—'}</td><td class="dn">${px(o.sym, o.sl)}</td><td class="up">${px(o.sym, o.tp)}</td><td data-fk="u-${o.strategy}${o.sym}" data-fv="${o.upnl != null ? o.upnl : ''}" class="${o.upnl == null ? '' : o.upnl >= 0 ? 'up' : 'dn'}">${o.upnl == null ? '—' : money(o.upnl, true)}</td><td class="${r == null ? '' : r >= 0 ? 'up' : 'dn'}">${r == null ? '—' : r.toFixed(2)}</td></tr>`;
   }).join('') : `<tr><td colspan="11" class="empty">${d.feed === 'none' ? 'No live price feed' : d.warm ? 'No open trades' : 'Warming up'}</td></tr>`;
+  flashAll($('opens'));
   $('trN').textContent = `${d.paperTrades.length} CLOSED`;
   $('trades').innerHTML = d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('')
     : `<tr><td colspan="10" class="empty">${d.warm ? 'No closed trades yet' : 'Warming up'}</td></tr>`;
@@ -603,8 +670,9 @@ function tables(d) {
   const real = keys.reduce((a, k) => a + (PP[k].balance - start), 0), flo = open.reduce((a, o) => a + (o.upnl || 0), 0);
   const day = IST(d.now).slice(0, 10), today = d.paperTrades.filter((t) => IST(t.t1).slice(0, 10) === day).reduce((a, t) => a + t.pnl, 0);
   const best = d.paperTrades.reduce((a, t) => Math.max(a, t.pnl), 0), worst = d.paperTrades.reduce((a, t) => Math.min(a, t.pnl), 0);
-  const cl = (v) => (v >= 0 ? 'up' : 'dn'), kv = (l, v, c) => `<div><small class="dim">${l}</small><b class="${c || ''}">${v}</b></div>`;
-  $('pfKv').innerHTML = kv('REALIZED', money(real, true), cl(real)) + kv('FLOATING', money(flo, true), cl(flo)) + kv('TOTAL', money(real + flo, true), cl(real + flo)) + kv('TODAY (IST)', money(today, true), cl(today)) + kv('BEST TRADE', best ? money(best, true) : '—', 'up') + kv('WORST TRADE', worst ? money(worst, true) : '—', 'dn');
+  const cl = (v) => (v >= 0 ? 'up' : 'dn'), kv = (l, v, c, fv) => `<div><small class="dim">${l}</small><b class="${c || ''}"${fv != null ? ` data-fk="pf-${l}" data-fv="${fv}"` : ''}>${v}</b></div>`;
+  $('pfKv').innerHTML = kv('REALIZED', money(real, true), cl(real)) + kv('FLOATING', money(flo, true), cl(flo), flo) + kv('TOTAL', money(real + flo, true), cl(real + flo), real + flo) + kv('TODAY (IST)', money(today, true), cl(today)) + kv('BEST TRADE', best ? money(best, true) : '—', 'up') + kv('WORST TRADE', worst ? money(worst, true) : '—', 'dn');
+  flashAll($('pfKv'));
   $('pfSrc').textContent = `${keys.length} STRATEGIES · $${start.toLocaleString('en-US')} EACH`;
   $('pfRows').innerHTML = keys.map((k) => { const p = PP[k], fl = open.filter((o) => o.strategy === k).reduce((a, o) => a + (o.upnl || 0), 0), rl = p.balance - start; return `<tr><td style="color:var(${SC[k]})">${SN[k]}</td><td>${p.trades || 0}</td><td>${p.trades ? (p.winRate * 100).toFixed(0) + '%' : '—'}</td><td>${p.trades ? num(p.pf) : '—'}</td><td class="${cl(rl)}">${money(rl, true)}</td><td class="${cl(fl)}">${money(fl, true)}</td><td>${money(p.balance + fl)}</td></tr>`; }).join('');
   const lg = d.decisions.slice(0, 120).map((x) => `<div class="l-${esc(x.type)}"><span class="dim">${hhmm(x.t)}</span><span>${esc(x.type.toUpperCase())}</span><span>${esc(x.msg)}</span></div>`).join('') || '<div class="empty" style="display:block">—</div>';
