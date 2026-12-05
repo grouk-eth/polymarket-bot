@@ -236,6 +236,7 @@ http.createServer(async (req, res) => {
     res.write(`data: ${JSON.stringify(snapshot())}\n\n`); clients.add(res); req.on('close', () => clients.delete(res)); return;
   }
   if (url.pathname === '/api/state') return send(res, 200, snapshot());
+  if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'tf') return send(res, 200, readJSON('rrtf-xau.json') || { pending: true, progress: readJSON('rrtf-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'xau') return send(res, 200, readJSON('rrgrid-xau.json') || { pending: true, progress: readJSON('rrgrid-xau-progress.json') });
   if (url.pathname === '/api/rrgrid') return send(res, 200, readJSON('rrgrid-fx.json') || { pending: true, progress: readJSON('rrgrid-progress.json') });
   if (url.pathname === '/api/backtest-trades') { const set = url.searchParams.get('set'); if (!SETS.includes(set)) return send(res, 400, { error: 'bad set' }); return send(res, 200, readJSON(`backtest-trades-${set}.json`) || []); }
@@ -276,6 +277,7 @@ http.createServer(async (req, res) => {
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);
   if (!readJSON('rrgrid-xau.json') && !workers.rrx) { const w = workers.rrx = fork(path.join(ROOT, 'rrxau.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrx; log('backtest', code === 0 ? 'Fixed SL/TP grid (gold only) finished' : 'Fixed SL/TP grid (gold only) failed (one-off research; reruns at next restart)'); }); log('backtest', 'Fixed SL/TP grid (gold only, 24 months) started'); } // one-off research run
+  if (!readJSON('rrtf-xau.json') && !workers.rrt) { const w = workers.rrt = fork(path.join(ROOT, 'tfxau.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrt; log('backtest', code === 0 ? 'Gold trend on 5/15/30/60-minute bars finished' : 'Gold trend timeframe test failed (one-off research; reruns at next restart)'); }); log('backtest', 'Gold trend on 5/15/30/60-minute bars started'); } // one-off research run
   if (!readJSON('rrgrid-fx.json') && !workers.rr) { const w = workers.rr = fork(path.join(ROOT, 'rrgrid.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rr; log('backtest', code === 0 ? 'Fixed SL/TP grid (FX + gold) finished' : 'Fixed SL/TP grid failed (one-off research; reruns at next restart)'); }); log('backtest', 'Fixed SL/TP grid (FX + gold, 24 months) started'); } // one-off research run
   for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || (k === 'fx' ? FIXSET : Object.keys(k === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([n]) => !DAILY.includes(n))) : BT)).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, k === 'fx' ? 'standard' : S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
