@@ -59,12 +59,19 @@ class Exness {
   conditions(sym) { return this.req('GET', `/v1/configuration/accounts/${this.acc}/instruments/${sym}/conditions`); }
   snapshot() { return this.req('GET', `/v1/trading/accounts/${this.acc}/snapshot`); }
   operation(id) { return this.req('GET', `/v1/trading/accounts/${this.acc}/operations/${id}`); }
+  // One request may only cover so many candles (the limit is per account): split the range and shrink the chunk if the API rejects it.
   async candles(sym, from, to) {
-    const q = `instrument=${encodeURIComponent(sym)}&price_type=both&timeframe=M1&from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
-    const r = await this.req('GET', `/v1/market-data/accounts/${this.acc}/candles?${q}`);
-    return (r.candles || []).filter((c) => c.bid && c.ask).map((c) => ({
-      t: Date.parse(c.time), bo: c.bid.open, bh: c.bid.high, bl: c.bid.low, bc: c.bid.close, ao: c.ask.open, ah: c.ask.high, al: c.ask.low, ac: c.ask.close,
-    }));
+    const out = []; let t = from.getTime(); const end = to.getTime();
+    this.chunkMin = this.chunkMin || 1000;
+    while (t < end) {
+      const t1 = Math.min(end, t + this.chunkMin * 60000);
+      let r;
+      try { r = await this.req('GET', `/v1/market-data/accounts/${this.acc}/candles?instrument=${encodeURIComponent(sym)}&price_type=both&timeframe=M1&from=${encodeURIComponent(new Date(t).toISOString())}&to=${encodeURIComponent(new Date(t1).toISOString())}`); }
+      catch (e) { if (/INVALID_TIME_RANGE/.test(e.message) && this.chunkMin > 30) { this.chunkMin = Math.floor(this.chunkMin / 2); continue; } throw e; }
+      for (const c of r.candles || []) if (c.bid && c.ask) out.push({ t: Date.parse(c.time), bo: c.bid.open, bh: c.bid.high, bl: c.bid.low, bc: c.bid.close, ao: c.ask.open, ah: c.ask.high, al: c.ask.low, ac: c.ask.close });
+      t = t1;
+    }
+    return out;
   }
   openPosition({ sym, side, volume, sl, tp, comment }) {
     const body = { instrument: sym, side, volume: String(volume) };
