@@ -12,6 +12,8 @@ REPO="grouk-eth/polymarket-bot"
 APP=/opt/paperbot/app
 set -euo pipefail
 exec > /var/log/paperbot-setup.log 2>&1
+# strip phone "smart quotes" and spaces that sneak into pasted passwords
+ADMIN_TOKEN=$(printf '%s' "$ADMIN_TOKEN" | sed "s/[“”‘’\"' ]//g")
 if [ "$ADMIN_TOKEN" = "CHANGE_ME_long_password" ]; then echo "ADMIN_TOKEN not set"; exit 1; fi
 export DEBIAN_FRONTEND=noninteractive
 
