@@ -237,6 +237,19 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
           </div>
         </div>
       </section>
+<section class="pn">
+        <div class="ph">Backtest trades<span class="r" id="tlMeta"></span></div>
+        <div class="pb">
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+            <label>Strategy<select id="tlStr"></select></label>
+            <label>Result<select id="tlRes"><option value="all">All</option><option value="win">Profit only</option><option value="loss">Loss only</option></select></label>
+            <label>Symbol<select id="tlSym"></select></label>
+          </div>
+          <div class="lbl" id="tlSum" style="margin:8px 0"></div>
+          <div class="scroll" style="max-height:420px"><table><thead><tr><th>Closed (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit</th><th>By</th><th>P/L $</th><th>R</th></tr></thead><tbody id="tlRows"></tbody></table></div>
+          <button class="b" type="button" id="tlMore" style="margin-top:8px" hidden>Show more</button>
+        </div>
+      </section>
 </div>
     <div class="col">
 <section class="pn">
@@ -482,7 +495,34 @@ let BTUSER = false;
 function btSet(d) { const have = results(d); if (BTSET && SETS.includes(BTSET) && (BTUSER || d.backtest.result[BTSET] || !have.length)) return BTSET; return have.length ? have[0][0] : (d.backtest.running.fx && !d.backtest.running.crypto ? 'fx' : 'crypto'); }
 $('btTabs').addEventListener('click', (e) => { const k = e.target.dataset.k; if (!k) return; BTSET = k; BTUSER = true; try { localStorage.setItem('fx-bt', k); } catch {} if (D) backtest(D); });
 function verdict(s) { const a = s.all; if (COV < 0.9) return ['t-gold', 'INCOMPLETE']; if (!a || a.trades < 30) return ['t-gold', 'FEW TRADES']; if (a.pf > 1.1 && a.tStat > 2 && s.inSample.net > 0 && s.outSample.net > 0) return ['t-up', 'PASS']; return ['t-dn', 'FAIL']; }
+
+// ---- every backtest trade, filterable (profit / loss)
+let TL = { set: null, rows: null, n: 100, loading: false };
+function tradeList(d) {
+  const set = btSet(d);
+  if (!d.backtest.result[set]) { $('tlMeta').textContent = ''; $('tlSum').textContent = 'No result for this set yet.'; $('tlRows').innerHTML = ''; $('tlMore').hidden = true; return; }
+  if (TL.set !== set && !TL.loading) { TL.set = set; TL.rows = null; TL.loading = true; TL.n = 100;
+    fetch('/api/backtest-trades?set=' + set).then((r) => r.json()).then((rows) => { TL.rows = Array.isArray(rows) ? rows : []; TL.loading = false; tlFilters(d); tlRender(); }).catch(() => { TL.loading = false; TL.set = null; }); }
+  if (TL.rows) tlRender(); else $('tlSum').textContent = TL.loading ? 'Loading trades…' : 'Trades file not ready (re-run in progress).';
+}
+function tlFilters(d) {
+  const strs = [...new Set(TL.rows.map((t) => t[0]))], syms = [...new Set(TL.rows.map((t) => t[1]))];
+  const keep = (id, vals, all) => { const el = $(id), v = el.value; el.innerHTML = `<option value="all">${all}</option>` + vals.map((x) => `<option value="${x}">${SN[x] || x}</option>`).join(''); if (vals.includes(v)) el.value = v; };
+  keep('tlStr', strs, 'All strategies'); keep('tlSym', syms, 'All symbols');
+}
+function tlRender() {
+  const st = $('tlStr').value, rs = $('tlRes').value, sy = $('tlSym').value;
+  const rows = TL.rows.filter((t) => (st === 'all' || t[0] === st) && (sy === 'all' || t[1] === sy) && (rs === 'all' || (rs === 'win' ? t[7] > 0 : t[7] <= 0))).sort((a, b) => b[10] - a[10]);
+  const w = rows.filter((t) => t[7] > 0), l = rows.filter((t) => t[7] <= 0), sum = (a) => a.reduce((x, t) => x + t[7], 0);
+  $('tlMeta').textContent = `${rows.length} TRADES`;
+  $('tlSum').innerHTML = `<span class="up">${w.length} profit ${money(sum(w), true)}</span> &nbsp;·&nbsp; <span class="dn">${l.length} loss ${money(sum(l), true)}</span> &nbsp;·&nbsp; net <b class="${sum(rows) >= 0 ? 'up' : 'dn'}">${money(sum(rows), true)}</b>`;
+  $('tlRows').innerHTML = rows.slice(0, TL.n).map((t) => `<tr><td>${IST(t[10]).slice(5, 16).replace('T', ' ')}</td><td>${SN[t[0]] || t[0]}</td><td>${t[1]}</td><td>${t[2] === 'buy' ? 'BUY' : 'SELL'}</td><td>${t[3]}</td><td>${px(t[1], t[4])}</td><td>${px(t[1], t[5])}</td><td>${(t[6] || '').toUpperCase()}</td><td class="${t[7] >= 0 ? 'up' : 'dn'}">${money(t[7], true)}</td><td>${t[8]}</td></tr>`).join('') || '<tr><td colspan="10" class="dim">No trades</td></tr>';
+  $('tlMore').hidden = rows.length <= TL.n; $('tlMore').textContent = `Show more (${rows.length - TL.n} left)`;
+}
+['tlStr', 'tlRes', 'tlSym'].forEach((id) => $(id).addEventListener('change', () => { TL.n = 100; if (TL.rows) tlRender(); }));
+$('tlMore').addEventListener('click', () => { TL.n += 200; tlRender(); });
 function backtest(d) {
+  tradeList(d);
   const set = btSet(d), r = d.backtest.result[set], pr = d.backtest.progress[set], running = d.backtest.running[set];
   $('btTabs').innerHTML = SETS.map((k) => `<button data-k="${k}" class="${k === set ? 'on' : ''}">${SETNAME[k]}${d.backtest.result[k] ? '' : d.backtest.running[k] ? ' …' : ''}</button>`).join('');
   const busy = running && pr && pr.phase !== 'done';

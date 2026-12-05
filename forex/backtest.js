@@ -83,6 +83,8 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, `backtest-progress-${SE
       avgHoldMin: tr.length ? tr.reduce((a, t) => a + (t.t1 - t.t0), 0) / tr.length / 60000 : null,
     };
   }
+  // every simulated trade, compact: [strategy, sym, side, lots, entry, exit, why, pnl, r, t0, t1]
+  fs.writeFileSync(path.join(DATA, `backtest-trades-${SET}.json`), JSON.stringify(e.trades.map((t) => [t.strategy, t.sym, t.side, t.lots, t.entry, t.exit, t.why, Math.round(t.pnl * 100) / 100, Math.round(t.r * 100) / 100, t.t0, t.t1])));
   fs.writeFileSync(path.join(DATA, `backtest-${SET}.json`), JSON.stringify(res));
   progress({ phase: 'done', done: 1, total: 1 });
 })().catch((err) => { progress({ phase: 'error', error: String(err.message || err) }); process.exit(1); });

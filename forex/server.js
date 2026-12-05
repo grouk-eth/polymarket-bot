@@ -219,6 +219,7 @@ http.createServer(async (req, res) => {
     res.write(`data: ${JSON.stringify(snapshot())}\n\n`); clients.add(res); req.on('close', () => clients.delete(res)); return;
   }
   if (url.pathname === '/api/state') return send(res, 200, snapshot());
+  if (url.pathname === '/api/backtest-trades') { const set = url.searchParams.get('set'); if (!SETS.includes(set)) return send(res, 400, { error: 'bad set' }); return send(res, 200, readJSON(`backtest-trades-${set}.json`) || []); }
   if (url.pathname === '/api/candles') { const sym = url.searchParams.get('sym'); if (!SYMBOLS[sym]) return send(res, 400, { error: 'bad sym' }); return send(res, 200, { sym, ...candles(sym) }); }
   if (url.pathname.startsWith('/api/admin/')) {
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
@@ -255,6 +256,6 @@ http.createServer(async (req, res) => {
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);
-  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || Object.keys(ALL).some((s) => !(r.strategies || {})[s])) && !workers[k]) startBacktest(24, S.config.costs, k); } // also re-run a result that predates a new strategy
+  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || Object.keys(ALL).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
 process.on('SIGTERM', () => { for (const w of Object.values(workers)) w.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });
