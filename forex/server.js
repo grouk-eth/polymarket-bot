@@ -148,7 +148,10 @@ function readJSON(f) { try { return JSON.parse(fs.readFileSync(path.join(DATA, f
 function startBacktest(months, costs) {
   if (worker) return false;
   worker = fork(path.join(ROOT, 'backtest.js'), [String(months), costs], { stdio: 'ignore' });
-  worker.on('exit', (code) => { worker = null; log('backtest', code === 0 ? 'Backtest finished' : 'Backtest failed'); });
+  worker.on('exit', (code) => {
+    worker = null; log('backtest', code === 0 ? 'Backtest finished' : 'Backtest failed, retrying in 30 min (downloads already saved are kept)');
+    if (code !== 0) setTimeout(() => { if (!readJSON('backtest.json')) startBacktest(months, costs); }, 1800000);
+  });
   log('backtest', `Backtest started: ${months} months, ${costs} costs`); return true;
 }
 

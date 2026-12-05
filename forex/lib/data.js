@@ -13,18 +13,18 @@ const SYMBOLS = {
 };
 const CACHE = path.join(__dirname, '..', 'data', 'cache');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let lastReq = 0;
+let queue = Promise.resolve();
+const slot = () => { const p = queue.then(() => sleep(1500)); queue = p; return p; }; // one request every 1.5s, process-wide
 
 async function fetchFile(url) {
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const wait = Math.max(0, lastReq + 1200 - Date.now()); if (wait) await sleep(wait);
-    lastReq = Date.now();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await slot();
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'fx-backtest/1.0' } });
       if (r.status === 404) return null;
       if (r.ok) return Buffer.from(await r.arrayBuffer());
-      await sleep(Math.min(20000, 2000 * (attempt + 1)));
-    } catch { await sleep(2000 * (attempt + 1)); }
+      await sleep(Math.min(120000, 3000 * 2 ** Math.min(attempt, 6)));
+    } catch { await sleep(Math.min(120000, 3000 * 2 ** Math.min(attempt, 6))); }
   }
   throw new Error('download failed ' + url);
 }

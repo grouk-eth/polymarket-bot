@@ -20,20 +20,25 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
   const syms = Object.keys(SYMBOLS); const days = [];
   for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) days.push(new Date(d));
   // 1) download everything to the disk cache (resumable), 2) replay day by day to keep memory small
+  const missing = new Set(); // days Dukascopy kept refusing; retried once more, then left out
   for (const [i, s] of syms.entries()) for (const [k, d] of days.entries()) {
-    await day(s, d);
-    if (k % 5 === 0 || k === days.length - 1) progress({ phase: 'download', sym: s, done: i * days.length + k + 1, total: syms.length * days.length });
+    try { await day(s, d); } catch { missing.add(s + d.toISOString().slice(0, 10)); }
+    if (k % 5 === 0 || k === days.length - 1) progress({ phase: 'download', sym: s, done: i * days.length + k + 1, total: syms.length * days.length, missing: missing.size });
+  }
+  if (missing.size) {
+    await new Promise((r) => setTimeout(r, 300000));
+    for (const s of syms) for (const d of days) { const k = s + d.toISOString().slice(0, 10); if (missing.has(k)) { try { await day(s, d); missing.delete(k); } catch {} } }
   }
   const e = new Engine({ balance: START, costs });
   for (const [k, d] of days.entries()) {
     const merged = [];
-    for (const s of syms) for (const b of await day(s, d)) merged.push([b.t, s, b]);
+    for (const s of syms) { if (missing.has(s + d.toISOString().slice(0, 10))) continue; for (const b of await day(s, d)) merged.push([b.t, s, b]); }
     merged.sort((a, b) => a[0] - b[0]);
     for (const [, s, b] of merged) e.bar(s, b);
     if (k % 20 === 0) progress({ phase: 'simulate', done: k + 1, total: days.length });
   }
   const split = from.getTime() + (to - from) * 0.6; // first 60% = in-sample, last 40% = out-of-sample
-  const res = { generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, strategies: {} };
+  const res = { generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, missingDays: missing.size, symbolDays: syms.length * days.length, strategies: {} };
   for (const s of Object.keys(ALL)) {
     const tr = e.trades.filter((t) => t.strategy === s);
     const bySym = {}, byYear = {};
