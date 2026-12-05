@@ -5,8 +5,10 @@ const { SYMBOLS } = require('./data');
 const { ALL } = require('./strategies');
 
 const COSTS = { // extra spread on top of the raw feed (price units) + commission per lot per side (USD)
-  standard: { EURUSD: { spread: 0.00008, comm: 0 }, GBPUSD: { spread: 0.0001, comm: 0 }, USDJPY: { spread: 0.010, comm: 0 }, XAUUSD: { spread: 0.15, comm: 0 } },
-  raw: { EURUSD: { spread: 0, comm: 3.5 }, GBPUSD: { spread: 0, comm: 3.5 }, USDJPY: { spread: 0, comm: 3.5 }, XAUUSD: { spread: 0, comm: 3.5 } },
+  standard: { EURUSD: { spread: 0.00008, comm: 0 }, GBPUSD: { spread: 0.0001, comm: 0 }, USDJPY: { spread: 0.010, comm: 0 }, XAUUSD: { spread: 0.15, comm: 0 },
+    BTCUSD: { pct: 0.0010, comm: 0 }, ETHUSD: { pct: 0.0012, comm: 0 } }, // crypto: assumed all-in spread as a fraction of price
+  raw: { EURUSD: { spread: 0, comm: 3.5 }, GBPUSD: { spread: 0, comm: 3.5 }, USDJPY: { spread: 0, comm: 3.5 }, XAUUSD: { spread: 0, comm: 3.5 },
+    BTCUSD: { pct: 0.0006, comm: 0 }, ETHUSD: { pct: 0.0008, comm: 0 } },
 };
 
 class Engine {
@@ -25,7 +27,7 @@ class Engine {
   }
   // bar: {t, bo,bh,bl,bc, ao,ah,al,ac} at minute t (open time)
   bar(sym, b) {
-    const c = this.cost(sym); const half = c.spread / 2;
+    const c = this.cost(sym); const half = c.pct ? (b.bc + b.ac) / 2 * c.pct / 2 : c.spread / 2;
     // 1) manage open positions on this minute
     for (const s of this.o.strategies) {
       const k = sym + s; const p = this.open.get(k); if (!p) continue;

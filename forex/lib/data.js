@@ -6,27 +6,56 @@ const zlib = require('zlib');
 const { decompressLzma } = require('./lzma');
 
 const SYMBOLS = {
-  EURUSD: { scale: 1e5, pip: 0.0001, contract: 100000 },
-  GBPUSD: { scale: 1e5, pip: 0.0001, contract: 100000 },
-  USDJPY: { scale: 1e3, pip: 0.01, contract: 100000 },
-  XAUUSD: { scale: 1e3, pip: 0.1, contract: 100 },
+  EURUSD: { src: 'duka', scale: 1e5, pip: 0.0001, contract: 100000, ask: 0.00002 },
+  GBPUSD: { src: 'duka', scale: 1e5, pip: 0.0001, contract: 100000, ask: 0.00003 },
+  USDJPY: { src: 'duka', scale: 1e3, pip: 0.01, contract: 100000, ask: 0.003 },
+  XAUUSD: { src: 'duka', scale: 1e3, pip: 0.1, contract: 100, ask: 0.05 },
+  BTCUSD: { src: 'crypto', bn: 'BTCUSDT', cb: 'BTC-USD', scale: 1e2, pip: 1, contract: 1 },
+  ETHUSD: { src: 'crypto', bn: 'ETHUSDT', cb: 'ETH-USD', scale: 1e2, pip: 0.1, contract: 1 },
 };
 const CACHE = path.join(__dirname, '..', 'data', 'cache');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let queue = Promise.resolve();
-const slot = () => { const p = queue.then(() => sleep(1500)); queue = p; return p; }; // one request every 1.5s, process-wide
+const slot = (ms) => { const p = queue.then(() => sleep(ms)); queue = p; return p; }; // process-wide pacing
 
+// Dukascopy throttles hard: one request every 3s, long backoff, give up on a day after 8 tries.
 async function fetchFile(url) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    await slot();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    await slot(3000);
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'fx-backtest/1.0' } });
       if (r.status === 404) return null;
       if (r.ok) return Buffer.from(await r.arrayBuffer());
-      await sleep(Math.min(120000, 3000 * 2 ** Math.min(attempt, 6)));
-    } catch { await sleep(Math.min(120000, 3000 * 2 ** Math.min(attempt, 6))); }
+      await sleep(Math.min(96000, 3000 * 2 ** Math.min(attempt, 5)));
+    } catch { await sleep(Math.min(96000, 3000 * 2 ** Math.min(attempt, 5))); }
   }
   throw new Error('download failed ' + url);
+}
+
+// Crypto: Binance public klines (no key), Coinbase as fallback. No bid/ask in the data: bid = ask = price.
+async function getJson(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'fx-backtest/1.0' } });
+  if (!r.ok) throw new Error(url.split('?')[0] + ' ' + r.status);
+  return r.json();
+}
+async function cryptoDay(symbol, t0) {
+  const cfg = SYMBOLS[symbol]; const out = [];
+  try {
+    for (let from = t0; from < t0 + 864e5; from += 1000 * 60000) {
+      const k = await getJson(`https://data-api.binance.vision/api/v3/klines?symbol=${cfg.bn}&interval=1m&startTime=${from}&endTime=${Math.min(from + 1000 * 60000, t0 + 864e5) - 1}&limit=1000`);
+      for (const x of k) out.push({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] });
+      await sleep(250);
+    }
+  } catch (e1) {
+    out.length = 0;
+    for (let from = t0; from < t0 + 864e5; from += 300 * 60000) {
+      const end = Math.min(from + 300 * 60000, t0 + 864e5);
+      const k = await getJson(`https://api.exchange.coinbase.com/products/${cfg.cb}/candles?granularity=60&start=${new Date(from).toISOString()}&end=${new Date(end - 60000).toISOString()}`);
+      for (const x of k.sort((a, b) => a[0] - b[0])) out.push({ t: x[0] * 1000, l: x[1], h: x[2], o: x[3], c: x[4], v: x[5] });
+      await sleep(350);
+    }
+  }
+  return out.filter((b) => b.v > 0).map((b) => ({ t: b.t, bo: b.o, bh: b.h, bl: b.l, bc: b.c, ao: b.o, ah: b.h, al: b.l, ac: b.c }));
 }
 
 function parse(buf, scale, dayStart) {
@@ -48,17 +77,15 @@ async function day(symbol, date) {
   const key = date.toISOString().slice(0, 10);
   const file = path.join(CACHE, symbol, key + '.json.gz');
   try { return JSON.parse(zlib.gunzipSync(fs.readFileSync(file))); } catch {}
-  const wd = date.getUTCDay();
+  const wd = date.getUTCDay(); const cfg = SYMBOLS[symbol];
   let bars = [];
-  if (wd !== 6) { // Saturday has no data
+  if (cfg.src === 'crypto') bars = await cryptoDay(symbol, date.getTime());
+  else if (wd !== 6) { // Saturday has no FX data
     const base = `https://datafeed.dukascopy.com/datafeed/${symbol}/${date.getUTCFullYear()}/${String(date.getUTCMonth()).padStart(2, '0')}/${String(date.getUTCDate()).padStart(2, '0')}`;
-    const { scale } = SYMBOLS[symbol]; const t0 = date.getTime();
-    const bid = parse(await fetchFile(base + '/BID_candles_min_1.bi5'), scale, t0);
-    const ask = parse(await fetchFile(base + '/ASK_candles_min_1.bi5'), scale, t0);
-    const am = new Map(ask.map((a) => [a.t, a]));
-    for (const b of bid) {
-      const a = am.get(b.t); if (!a || (b.v === 0 && a.v === 0)) continue; // flat filler minutes
-      bars.push({ t: b.t, bo: b.o, bh: b.h, bl: b.l, bc: b.c, ao: a.o, ah: a.h, al: a.l, ac: a.c });
+    const bid = parse(await fetchFile(base + '/BID_candles_min_1.bi5'), cfg.scale, date.getTime());
+    for (const b of bid) { // only the bid side is downloaded (half the requests); ask = bid + a typical raw spread
+      if (b.v === 0) continue; // flat filler minutes
+      bars.push({ t: b.t, bo: b.o, bh: b.h, bl: b.l, bc: b.c, ao: b.o + cfg.ask, ah: b.h + cfg.ask, al: b.l + cfg.ask, ac: b.c + cfg.ask });
     }
   }
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);

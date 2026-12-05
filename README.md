@@ -4,7 +4,7 @@
 
 ## Forex desk (`forex/`)
 
-Three rule-based strategies on EURUSD, GBPUSD, USDJPY and XAUUSD:
+Three rule-based strategies on EURUSD, GBPUSD, USDJPY, XAUUSD, BTCUSD and ETHUSD:
 
 | Strategy | Timeframe | Entry | Exit |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Three rule-based strategies on EURUSD, GBPUSD, USDJPY and XAUUSD:
 | London breakout | 15m | First break of the 00:00–07:00 UTC range, 07:00–10:00 UTC | SL at the other side of the range, TP 1.5R, flat by 16:00 UTC |
 | Night mean-reversion | 15m | Close outside Bollinger(20,2) with RSI(14) <30 / >70, 21:00–06:00 UTC | SL 1.5×ATR, TP at the middle band, 2h time stop |
 
-Costs: spread taken from the bid/ask history plus an extra Exness spread (Standard profile) or $3.50/lot/side commission (Raw Spread profile). Stops are checked before targets inside a bar.
+Costs: FX history from Dukascopy (bid side only; ask = bid + a typical raw spread) plus an extra Exness spread (Standard profile) or $3.50/lot/side commission (Raw Spread profile). Crypto history from Binance public data (Coinbase as fallback) with an assumed all-in spread of 0.10% (BTC) and 0.12% (ETH) of price. Stops are checked before targets inside a bar. The session rules (London range, night session) are FX concepts applied unchanged to crypto, which trades 24/7, so treat the crypto results for those two strategies as a test, not a design.
 
 **Backtest.** Downloads 1-minute bid/ask history from Dukascopy into `forex/data/cache/` (resumable), then replays it. A strategy is marked **Pass** only if it has 30+ trades, profit factor above 1.1, t-stat above 2, and is profitable in both the first 60% and the last 40% of the period. The first run (24 months) starts automatically and can take hours on a small VPS because the download is rate-limited.
 

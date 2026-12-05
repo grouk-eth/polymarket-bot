@@ -17,7 +17,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
   fs.mkdirSync(DATA, { recursive: true });
   const to = new Date(); to.setUTCHours(0, 0, 0, 0);
   const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - months);
-  const syms = Object.keys(SYMBOLS); const days = [];
+  const syms = Object.keys(SYMBOLS).sort((x, y) => (SYMBOLS[x].src === 'crypto' ? 0 : 1) - (SYMBOLS[y].src === 'crypto' ? 0 : 1)); const days = []; // crypto first: it downloads fast
   for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) days.push(new Date(d));
   // 1) download everything to the disk cache (resumable), 2) replay day by day to keep memory small
   const missing = new Set(); // days Dukascopy kept refusing; retried once more, then left out
@@ -25,7 +25,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
     try { await day(s, d); } catch { missing.add(s + d.toISOString().slice(0, 10)); }
     if (k % 5 === 0 || k === days.length - 1) progress({ phase: 'download', sym: s, done: i * days.length + k + 1, total: syms.length * days.length, missing: missing.size });
   }
-  if (missing.size) {
+  if (missing.size) { progress({ phase: 'download', sym: 'retry', done: syms.length * days.length, total: syms.length * days.length, missing: missing.size });
     await new Promise((r) => setTimeout(r, 300000));
     for (const s of syms) for (const d of days) { const k = s + d.toISOString().slice(0, 10); if (missing.has(k)) { try { await day(s, d); missing.delete(k); } catch {} } }
   }
@@ -38,7 +38,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
     if (k % 20 === 0) progress({ phase: 'simulate', done: k + 1, total: days.length });
   }
   const split = from.getTime() + (to - from) * 0.6; // first 60% = in-sample, last 40% = out-of-sample
-  const res = { generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, missingDays: missing.size, symbolDays: syms.length * days.length, strategies: {} };
+  const res = { generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, missingDays: missing.size, coverage: Object.fromEntries(syms.map((x) => [x, 1 - [...missing].filter((m) => m.startsWith(x)).length / days.length])), strategies: {} };
   for (const s of Object.keys(ALL)) {
     const tr = e.trades.filter((t) => t.strategy === s);
     const bySym = {}, byYear = {};

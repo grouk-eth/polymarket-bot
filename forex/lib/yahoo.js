@@ -2,8 +2,8 @@
 // Yahoo gives one mid price per minute (no bid/ask), so a small assumed spread is added.
 // Gold is the COMEX futures contract (GC=F), not spot XAUUSD: it trades a little above spot.
 'use strict';
-const MAP = { EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X', USDJPY: 'JPY=X', XAUUSD: 'GC=F' };
-const SPREAD = { EURUSD: 0.00002, GBPUSD: 0.00003, USDJPY: 0.003, XAUUSD: 0.05 };
+const MAP = { EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X', USDJPY: 'JPY=X', XAUUSD: 'GC=F', BTCUSD: 'BTC-USD', ETHUSD: 'ETH-USD' };
+const SPREAD = { EURUSD: 0.00002, GBPUSD: 0.00003, USDJPY: 0.003, XAUUSD: 0.05, BTCUSD: 0, ETHUSD: 0 };
 
 async function candles(sym, from, to) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(MAP[sym])}?interval=1m&period1=${Math.floor(from / 1000)}&period2=${Math.ceil(to / 1000) + 60}`;

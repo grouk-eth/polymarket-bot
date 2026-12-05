@@ -77,8 +77,8 @@ main{padding:10px;display:grid;gap:8px}
 .focus .rail u{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(90deg,var(--blue2) 0 6px,transparent 6px 8px);text-decoration:none}
 .ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;border:1px solid var(--ln);border-left:3px solid;padding:6px 8px;background:#050a13;border-radius:2px}
 .ev .nm{font:700 11px var(--f);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ev .sub{font:500 10px var(--f);color:var(--dim);grid-column:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ev .v{font:800 15px var(--f);grid-row:1/3;grid-column:2;align-self:center}
-.heat{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:3px;font:700 11px var(--f)}
-.heat div{padding:7px 4px;text-align:center;border-radius:1px}.heat .h{color:var(--dim);font-size:9px;letter-spacing:.1em;padding:2px}.heat .n{text-align:left;color:var(--ink);font-size:10px;padding:7px 6px 7px 0;white-space:nowrap}
+.heat{display:grid;grid-template-columns:auto repeat(6,minmax(0,1fr));gap:3px;font:700 11px var(--f)}
+.heat div{overflow:hidden;padding:7px 4px;text-align:center;border-radius:1px}.heat .h{color:var(--dim);font-size:8px;letter-spacing:.04em;padding:2px}.heat .n{text-align:left;color:var(--ink);font-size:10px;padding:7px 6px 7px 0;white-space:nowrap}
 .stack{display:grid;gap:4px;font:600 11px var(--f)}
 .stack .r{display:grid;grid-template-columns:34px minmax(0,1.1fr) 96px minmax(0,1fr);gap:8px;align-items:center;height:22px}
 .stack .r .k{font:800 10px var(--f);letter-spacing:.06em}.stack .meter{height:8px;background:#0b1424;position:relative;border-radius:1px}
@@ -240,11 +240,12 @@ button.b.pri{background:var(--blue);border-color:var(--blue);color:#fff}button.b
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const SYMS = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
-const DEC = { EURUSD: 5, GBPUSD: 5, USDJPY: 3, XAUUSD: 2 };
-const PIP = { EURUSD: 1e-4, GBPUSD: 1e-4, USDJPY: 0.01, XAUUSD: 0.1 };
+const SYMS = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD'];
+const DEC = { EURUSD: 5, GBPUSD: 5, USDJPY: 3, XAUUSD: 2, BTCUSD: 2, ETHUSD: 2 };
+const PIP = { EURUSD: 1e-4, GBPUSD: 1e-4, USDJPY: 0.01, XAUUSD: 0.1, BTCUSD: 1, ETHUSD: 0.1 };
 const SC = { trend: '--blue2', london: '--gold', meanrev: '--up' };
 const SN = { trend: 'TREND', london: 'LONDON', meanrev: 'MEANREV' };
+const UNIT = () => (/BTC|ETH/.test(SYM) ? 'USD' : 'PIP');
 const px = (s, v) => v == null || !isFinite(v) ? '—' : Number(v).toFixed(DEC[s]);
 const money = (v, sign) => v == null ? '—' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (v, d = 1) => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + v.toFixed(d) + '%';
@@ -305,8 +306,8 @@ function header(d) {
   const t1 = d.decisions.slice(0, 16).map((x) => `<span>${hhmm(x.t)} <em>${esc(x.type.toUpperCase())}</em> ${esc(x.msg)}</span>`).join('');
   if ($('tape1').dataset.k !== t1) { $('tape1').innerHTML = t1 || '<span>—</span>'; $('tape1').dataset.k = t1; }
   const r = d.backtest.result; let t2;
-  if (r) t2 = Object.values(r.strategies).map((s) => `<span><em>${esc(s.name.toUpperCase())}</em> ${s.all.trades} TRADES · WIN ${s.all.trades ? (s.all.winRate * 100).toFixed(1) + '%' : '—'} · PF ${num(s.all.pf)} · RET ${pct(s.all.retPct)} · MAX DD ${num(s.all.maxDDPct, 1)}% · T ${num(s.all.tStat)}</span>`).join('') + `<span>${new Date(r.from).toISOString().slice(0, 10)} → ${new Date(r.to).toISOString().slice(0, 10)} · ${esc(r.costs.toUpperCase())} COSTS · EURUSD / GBPUSD / USDJPY / XAUUSD</span>`;
-  else t2 = '<span>BACKTEST RUNNING · EURUSD / GBPUSD / USDJPY / XAUUSD · TREND · LONDON · MEANREV</span>';
+  if (r) t2 = Object.values(r.strategies).map((s) => `<span><em>${esc(s.name.toUpperCase())}</em> ${s.all.trades} TRADES · WIN ${s.all.trades ? (s.all.winRate * 100).toFixed(1) + '%' : '—'} · PF ${num(s.all.pf)} · RET ${pct(s.all.retPct)} · MAX DD ${num(s.all.maxDDPct, 1)}% · T ${num(s.all.tStat)}</span>`).join('') + `<span>${new Date(r.from).toISOString().slice(0, 10)} → ${new Date(r.to).toISOString().slice(0, 10)} · ${esc(r.costs.toUpperCase())} COSTS · EURUSD / GBPUSD / USDJPY / XAUUSD / BTCUSD / ETHUSD</span>`;
+  else t2 = '<span>BACKTEST RUNNING · FX + GOLD + BTC + ETH · TREND · LONDON · MEANREV</span>';
   if ($('tape2').dataset.k !== t2) { $('tape2').innerHTML = t2; $('tape2').dataset.k = t2; }
 }
 
@@ -378,7 +379,7 @@ function drawLadder() {
   const mx = Math.max(...lv.map((x) => Math.abs(x[1] - L))) || 1;
   const row = ([nm, v, col]) => { const dA = (v - L) / a, w = Math.abs(v - L) / mx * 100; return `<div class="row"><span class="nm">${nm}</span><span><div class="bar" style="width:${w.toFixed(1)}%;margin-left:auto;background:linear-gradient(90deg,transparent,color-mix(in oklab,var(${col}) 70%,transparent))"></div></span><span style="color:var(${col})">${px(SYM, v)}</span><span class="dim">${dA > 0 ? '+' : ''}${dA.toFixed(1)}A</span></div>`; };
   $('ladder').innerHTML = lv.filter((x) => x[1] >= L).map(row).join('') + `<div class="row last"><span class="nm" style="color:var(--ink)">LAST</span><span></span><span style="font-weight:800">${px(SYM, L)}</span><span class="dim">SP ${(IND.sp[IND.sp.length - 1] / PIP[SYM]).toFixed(1)}</span></div>` + lv.filter((x) => x[1] < L).map(row).join('');
-  $('lvAtr').textContent = `A = ATR15 · ${(a / PIP[SYM]).toFixed(1)} PIP`;
+  $('lvAtr').textContent = `A = ATR15 · ${(a / PIP[SYM]).toFixed(1)} ${UNIT()}`;
 }
 
 // ---------- risk estimator ----------
@@ -395,12 +396,13 @@ function drawAtr(d) {
   g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.lineTo(X(n - 1), H - pad.b); g.lineTo(X(0), H - pad.b); g.closePath(); g.fillStyle = gr; g.fill();
   line(g, pts, cv('--cy'), 1.6, 10);
   g.fillStyle = cv('--cy'); g.globalAlpha = .7; pts.forEach(([x, y], i) => { if (i % 3 === 0) g.fillRect(x - 1, y - 1, 2, 2); }); g.globalAlpha = 1;
-  g.fillStyle = cv('--dim'); g.fillText('ATR14 · 15M · PIP · ' + SYM, pad.l, H - 2);
-  $('atrNow').textContent = `ATR ${a[a.length - 1].toFixed(1)} PIP`;
+  g.fillStyle = cv('--dim'); g.fillText('ATR14 · 15M · ' + UNIT() + ' · ' + SYM, pad.l, H - 2);
+  $('atrNow').textContent = `ATR ${a[a.length - 1].toFixed(1)} ${UNIT()}`;
 }
 
 // ---------- backtest ----------
-function verdict(s) { const a = s.all; if (!a || a.trades < 30) return ['t-gold', 'FEW TRADES']; if (a.pf > 1.1 && a.tStat > 2 && s.inSample.net > 0 && s.outSample.net > 0) return ['t-up', 'PASS']; return ['t-dn', 'FAIL']; }
+let COV = 1;
+function verdict(s) { const a = s.all; if (COV < 0.9) return ['t-gold', 'INCOMPLETE']; if (!a || a.trades < 30) return ['t-gold', 'FEW TRADES']; if (a.pf > 1.1 && a.tStat > 2 && s.inSample.net > 0 && s.outSample.net > 0) return ['t-up', 'PASS']; return ['t-dn', 'FAIL']; }
 function backtest(d) {
   const r = d.backtest.result, pr = d.backtest.progress;
   const busy = d.backtest.running && pr && pr.phase !== 'done';
@@ -409,7 +411,8 @@ function backtest(d) {
   if (pr && pr.phase === 'error' && !d.backtest.running) { $('btProg').hidden = false; $('btProgTxt').textContent = 'ERROR · ' + (pr.error || ''); }
   const [g, W, H] = fit($('cEq'));
   if (!r) { $('btMeta').textContent = d.backtest.running ? 'RUNNING' : ''; $('eqLeg').innerHTML = ''; $('eqStats').innerHTML = ''; $('btRows').innerHTML = '<tr><td colspan="8" class="empty">—</td></tr>'; $('heat').innerHTML = ''; fit($('cYear')); fit($('cR')); $('esMeta').textContent = ''; return; }
-  $('btMeta').textContent = `${new Date(r.from).toISOString().slice(0, 7)} → ${new Date(r.to).toISOString().slice(0, 7)} · ${r.costs.toUpperCase()}`;
+  COV = r.coverage ? Math.min(...Object.values(r.coverage)) : 1;
+  $('btMeta').textContent = `${new Date(r.from).toISOString().slice(0, 7)} → ${new Date(r.to).toISOString().slice(0, 7)} · ${r.costs.toUpperCase()}${COV < 1 ? ' · DATA ' + (COV * 100).toFixed(0) + '%' : ''}`;
   const rows = Object.entries(r.strategies);
   $('eqLeg').innerHTML = rows.map(([k]) => `<span><i style="background:var(${SC[k]})"></i>${SN[k]}</span>`).join('');
   $('eqStats').innerHTML = rows.map(([k, s]) => `<div style="border-color:var(${SC[k]})"><small>${SN[k]} · RET</small><b class="${s.all.retPct >= 0 ? 'up' : 'dn'}">${pct(s.all.retPct)}</b></div>`).join('');
