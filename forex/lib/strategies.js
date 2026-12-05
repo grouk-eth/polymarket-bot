@@ -162,5 +162,26 @@ function tsmom(LB) {
 
 const ALL = { trend, london, meanrev, scalp, trendfix, tsmom60: tsmom(60), tsmom120: tsmom(120) };
 const DAILY = ['tsmom60', 'tsmom120']; // paper only: validated by a separate daily research script, not by the 1-minute backtest
-const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30) };
+// 8) Research only: the London 4pm currency-fix pattern (documented in the literature: the dollar tends to rise into the fix and
+// fall after it). Two legs, fixed before looking at any result: PRE = long USD from 15:30 to 15:58 London time; POST = short USD from
+// 16:02 to 16:30. EURUSD, GBPUSD, USDJPY only. Stop 15 pips (never meant to hit), time exit decides. London clock, so DST is handled.
+function fixleg(pre) {
+  return (sym) => {
+    const PIP = { EURUSD: 0.0001, GBPUSD: 0.0001, USDJPY: 0.01 }[sym];
+    const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', minute: 'numeric', hour12: false });
+    return {
+      id: pre ? 'fixpre' : 'fixpost', name: pre ? 'Fix: long USD into 4pm' : 'Fix: short USD after 4pm', tf: 1,
+      onBar(b) {
+        if (!PIP) return null;
+        const [h, m] = fmt.format(b.t).split(':').map(Number); const at = h * 60 + m; // bar that closes just before the fill
+        const usdLong = pre; // PRE: long USD; POST: short USD
+        const buy = sym === 'USDJPY' ? usdLong : !usdLong; // USDJPY: buying = long USD; EURUSD/GBPUSD: selling = long USD
+        if (pre && at === 15 * 60 + 29) return { side: buy ? 'buy' : 'sell', sl: buy ? b.c - 15 * PIP : b.c + 15 * PIP, tp: buy ? b.c + 100 * PIP : b.c - 100 * PIP, maxBars: 28 };
+        if (!pre && at === 16 * 60 + 1) return { side: buy ? 'buy' : 'sell', sl: buy ? b.c - 15 * PIP : b.c + 15 * PIP, tp: buy ? b.c + 100 * PIP : b.c - 100 * PIP, maxBars: 28 };
+        return null;
+      },
+    };
+  };
+}
+const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30), fixpre: fixleg(true), fixpost: fixleg(false) };
 module.exports = { ALL, ALLX: { ...ALL, ...RESEARCH }, DAILY, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !DAILY.includes(k))) };
