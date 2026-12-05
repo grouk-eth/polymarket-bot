@@ -109,50 +109,6 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
 .empty{padding:18px;text-align:center;color:var(--dim)}
 .leg{display:flex;gap:12px;flex-wrap:wrap;font:600 10px var(--f);color:var(--dim)}.leg i{display:inline-block;width:10px;height:2px;margin-right:5px;vertical-align:middle}
 
-/* ---- professional pass: calmer palette, readable type, no glow ---- */
-:root{--bg:#0c0d0f;--p:#131416;--p2:#131416;--ln:#222327;--ln2:#33353a;--ink:#e7e8ea;--dim:#8b8e96;--dim2:#5d6068;--blue:#62b6c2;--blue2:#62b6c2;--cy:#62b6c2;--up:#4fb883;--dn:#e5666e;--gold:#d6a550;--vio:#a58bd6;--f:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-html,body{font:400 13px/1.5 var(--f)}
-body{background-image:none}
-.glow-up,.glow-dn{text-shadow:none}
-main{padding:16px 20px 28px;gap:14px;max-width:1720px;margin:0 auto}
-.g1,.g3,.g4,.gA,.gC,.col{gap:14px}
-.pn{background:var(--p);border:1px solid var(--ln);border-radius:8px}
-.ph{padding:12px 14px 8px;font:600 13px var(--f);letter-spacing:0;text-transform:none;gap:10px}
-.ph::before{width:3px;height:14px;border-radius:2px;background:var(--cy);box-shadow:none}
-.ph .r{font:500 11px var(--f);letter-spacing:.02em}
-.pb{padding:4px 14px 14px}
-.sec{font:600 11px var(--f);letter-spacing:.14em;color:var(--dim);margin:14px 2px 0}
-header{padding:10px 20px;background:#0f1012;border-bottom:1px solid var(--ln)}
-.logo{box-shadow:none;border-radius:7px}
-.brand b{font:600 15px var(--f);letter-spacing:0}.brand small{font-size:10px;letter-spacing:.1em}
-.hs small{font-size:10px;letter-spacing:.06em}.hs b{font:600 14px var(--f)}
-.clock{font:600 16px var(--f);letter-spacing:0}
-.tag{font:600 10px var(--f);letter-spacing:.04em;border-radius:4px;padding:2px 7px}
-.tape{background:#0f1012;height:28px}.tape .badge{background:#8a3a40;font:600 10px var(--f);letter-spacing:.08em}.tape .badge.b2{background:var(--ln2)}
-.tape .run div{font:500 11px var(--f)}
-table{font:500 12px var(--f)}
-th{background:#17181b;font:600 11px var(--f);letter-spacing:.03em;text-transform:none;color:var(--dim);border-right:none;padding:9px 10px}
-td{padding:9px 10px}
-tr:hover td{background:#18191c}
-label{font:500 11px var(--f);letter-spacing:.02em;text-transform:none}
-input,select{border-radius:6px;background:#0c0d0f;height:36px}
-button.b{border-radius:6px;font:600 12px var(--f);letter-spacing:.02em;text-transform:none;height:36px}
-button.b.pri{color:#06191c}
-.lbl{font:500 11px var(--f);letter-spacing:.04em}
-.symtabs button{border-radius:5px;font:600 11px var(--f);letter-spacing:.02em;padding:3px 9px}
-.kv small,.statcol small{font:500 11px var(--f);letter-spacing:.03em}
-.kv b{font:600 16px var(--f)}
-.pnl{font:700 clamp(30px,3.2vw,40px)/1.05 var(--f);letter-spacing:0}
-.spotline b{font:700 24px var(--f)}
-.stack{font:500 12px var(--f)}
-.state div{border-radius:6px;background:#0f1012}
-.log{font:500 12px var(--f)}
-.focus{box-shadow:none;border-radius:6px;background:#0f1012}
-.inp,.ev{border-radius:6px;background:#0f1012}
-.prog i{box-shadow:none}
-.ladder{font:500 12px var(--f)}.ladder .row .nm{font-size:11px;letter-spacing:.03em}
-.chk label{border-radius:6px}
-
 /* live indicators */
 .ld{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:7px;vertical-align:middle;animation:ldp 1.6s ease-out infinite}
 .ld.off{background:var(--dim2);animation:none}
@@ -164,6 +120,8 @@ button.b.pri{color:#06191c}
 @media (prefers-reduced-motion:reduce){.ld,.fl-up,.fl-dn{animation:none}}
 
 #pfRows td{padding:6px 10px}#opens td{padding:7px 10px}.pnl{margin:2px 0}
+
+#warmBar{display:none;padding:8px 16px;background:#2a2108;border-bottom:1px solid #4a3a0c;color:var(--gold);font:600 12px var(--f)}#warmBar.on{display:block}
 </style>
 </head>
 <body>
@@ -175,6 +133,7 @@ button.b.pri{color:#06191c}
   <div class="hstats" id="hstats"></div>
   <div class="clock" id="clock">--:--:-- IST</div>
 </header>
+<div id="warmBar">Server just restarted: loading price history and open positions. Data comes back in 1–2 minutes.</div>
 <div class="tape"><div class="badge">● LIVE FEED</div><div class="run"><div id="tape1"></div></div></div>
 <main>
   <div class="sec">Market</div>
@@ -409,6 +368,7 @@ function header(d) {
   $('hstats').innerHTML = SYMS.map((s) => { const l = d.last[s]; const fresh = l && l.live && l.lt && d.now - l.lt < 30000; return `<div class="hs"><small><span class="ld${fresh ? '' : ' off'}" style="margin-right:5px"></span>${s}${l && l.src === 'history' ? ' <span class="tag t-dim">D-1</span>' : ''}</small><b data-fk="h-${s}" data-fv="${l ? l.c : ''}">${l ? px(s, l.c) : '—'}</b></div>`; }).join('')
     + `<div class="hs"><small>MODE</small><b class="${armed ? 'dn' : 'gold'}">${armed ? 'LIVE' : 'PAPER'}</b></div>`;
   flashAll($('hstats'));
+  $('warmBar').classList.toggle('on', !d.warm && d.feed !== 'none');
   const st = d.exness.status;
   $('exTag').className = 'tag ' + (st === 'connected' ? 't-up' : d.feed === 'yahoo' ? 't-cy' : st === 'error' ? 't-dn' : 't-dim');
   $('exTag').textContent = st === 'connected' ? 'EXNESS ' + (d.exness.account?.id || '') : d.feed === 'yahoo' ? 'FEED · LIVE' : st === 'error' ? 'EXNESS · ERROR' : 'NO LIVE FEED';
@@ -518,8 +478,9 @@ let COV = 1;
 const SETS = ['fx', 'crypto', 'exn'], SETNAME = { fx: 'FX', crypto: 'CRYPTO', exn: 'EXNESS' };
 let BTSET = null; try { BTSET = localStorage.getItem('fx-bt'); } catch {}
 const results = (d) => SETS.map((k) => [k, d.backtest.result[k]]).filter(([, r]) => r);
-function btSet(d) { if (BTSET && SETS.includes(BTSET)) return BTSET; const have = results(d); return have.length ? have[0][0] : (d.backtest.running.fx && !d.backtest.running.crypto ? 'fx' : 'crypto'); }
-$('btTabs').addEventListener('click', (e) => { const k = e.target.dataset.k; if (!k) return; BTSET = k; try { localStorage.setItem('fx-bt', k); } catch {} if (D) backtest(D); });
+let BTUSER = false;
+function btSet(d) { const have = results(d); if (BTSET && SETS.includes(BTSET) && (BTUSER || d.backtest.result[BTSET] || !have.length)) return BTSET; return have.length ? have[0][0] : (d.backtest.running.fx && !d.backtest.running.crypto ? 'fx' : 'crypto'); }
+$('btTabs').addEventListener('click', (e) => { const k = e.target.dataset.k; if (!k) return; BTSET = k; BTUSER = true; try { localStorage.setItem('fx-bt', k); } catch {} if (D) backtest(D); });
 function verdict(s) { const a = s.all; if (COV < 0.9) return ['t-gold', 'INCOMPLETE']; if (!a || a.trades < 30) return ['t-gold', 'FEW TRADES']; if (a.pf > 1.1 && a.tStat > 2 && s.inSample.net > 0 && s.outSample.net > 0) return ['t-up', 'PASS']; return ['t-dn', 'FAIL']; }
 function backtest(d) {
   const set = btSet(d), r = d.backtest.result[set], pr = d.backtest.progress[set], running = d.backtest.running[set];
