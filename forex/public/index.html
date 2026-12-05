@@ -368,7 +368,7 @@ function drawSpot() {
   g2.fillStyle = cv('--dim'); g2.font = '600 9px JetBrains Mono'; g2.fillText('RSI 14', W2 - pad.r + 6, 12); g2.fillStyle = cv('--vio'); g2.font = '700 11px JetBrains Mono'; g2.fillText(rs[rs.length - 1].toFixed(1), W2 - pad.r + 6, 28);
   const c0 = IND.c[Math.max(0, IND.c.length - 97)], chg = (L.c - c0) / c0 * 100;
   $('spPx').textContent = px(SYM, L.c); $('spChg').textContent = pct(chg, 2) + ' 24H'; $('spChg').className = chg >= 0 ? 'up' : 'dn';
-  $('spSrc').textContent = ({ exness: 'EXNESS · LIVE', yahoo: /BTC|ETH/.test(SYM) ? 'BINANCE · LIVE' : SYM === 'XAUUSD' ? 'YAHOO · GOLD FUTURES' : 'YAHOO · LIVE' }[CB.src] || 'DUKASCOPY · D-1') + ' · ' + md(L.t);
+  $('spSrc').textContent = ({ exness: livePx() == null ? 'EXNESS' : /BTC|ETH/.test(SYM) ? 'EXNESS BARS · BINANCE TICK' : 'EXNESS BARS · YAHOO TICK', yahoo: /BTC|ETH/.test(SYM) ? 'BINANCE · LIVE' : SYM === 'XAUUSD' ? 'YAHOO · GOLD FUTURES' : 'YAHOO · LIVE' }[CB.src] || 'DUKASCOPY · D-1') + ' · ' + md(L.t);
 }
 function drawLadder() {
   $('lvSym').textContent = SYM;
