@@ -1,0 +1,53 @@
+// Backtest worker: node backtest.js <months> <costs> — downloads history (cached), runs every
+// strategy on every symbol, writes data/backtest.json and progress to data/backtest-progress.json.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { SYMBOLS, day } = require('./lib/data');
+const { Engine, metrics } = require('./lib/engine');
+const { ALL } = require('./lib/strategies');
+
+const DATA = path.join(__dirname, 'data');
+const months = Math.max(1, Math.min(60, Number(process.argv[2]) || 24));
+const costs = process.argv[3] === 'raw' ? 'raw' : 'standard';
+const START = 10000;
+const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json'), JSON.stringify({ ...o, t: Date.now() }));
+
+(async () => {
+  fs.mkdirSync(DATA, { recursive: true });
+  const to = new Date(); to.setUTCHours(0, 0, 0, 0);
+  const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - months);
+  const syms = Object.keys(SYMBOLS); const days = [];
+  for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) days.push(new Date(d));
+  // 1) download everything to the disk cache (resumable), 2) replay day by day to keep memory small
+  for (const [i, s] of syms.entries()) for (const [k, d] of days.entries()) {
+    await day(s, d);
+    if (k % 5 === 0 || k === days.length - 1) progress({ phase: 'download', sym: s, done: i * days.length + k + 1, total: syms.length * days.length });
+  }
+  const e = new Engine({ balance: START, costs });
+  for (const [k, d] of days.entries()) {
+    const merged = [];
+    for (const s of syms) for (const b of await day(s, d)) merged.push([b.t, s, b]);
+    merged.sort((a, b) => a[0] - b[0]);
+    for (const [, s, b] of merged) e.bar(s, b);
+    if (k % 20 === 0) progress({ phase: 'simulate', done: k + 1, total: days.length });
+  }
+  const split = from.getTime() + (to - from) * 0.6; // first 60% = in-sample, last 40% = out-of-sample
+  const res = { generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, strategies: {} };
+  for (const s of Object.keys(ALL)) {
+    const tr = e.trades.filter((t) => t.strategy === s);
+    const bySym = {}, byYear = {};
+    for (const sym of syms) bySym[sym] = metrics(tr.filter((t) => t.sym === sym), START);
+    for (const y of [...new Set(tr.map((t) => new Date(t.t1).getUTCFullYear()))]) byYear[y] = metrics(tr.filter((t) => new Date(t.t1).getUTCFullYear() === y), START);
+    const curve = []; let bal = START; for (const t of tr) { bal += t.pnl; curve.push([t.t1, Math.round(bal * 100) / 100]); }
+    const step = Math.max(1, Math.floor(curve.length / 600));
+    res.strategies[s] = {
+      name: ALL[s]().name, all: metrics(tr, START),
+      inSample: metrics(tr.filter((t) => t.t1 < split), START), outSample: metrics(tr.filter((t) => t.t1 >= split), START),
+      bySym, byYear, curve: curve.filter((_, i) => i % step === 0 || i === curve.length - 1),
+      recent: tr.slice(-30).reverse(),
+    };
+  }
+  fs.writeFileSync(path.join(DATA, 'backtest.json'), JSON.stringify(res));
+  progress({ phase: 'done', done: 1, total: 1 });
+})().catch((err) => { progress({ phase: 'error', error: String(err.message || err) }); process.exit(1); });

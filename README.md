@@ -1,4 +1,39 @@
-# Paper Scalp Desk
+# Trading Desk
+
+`node server.js` starts the **forex desk** (default). The older Polymarket paper bot is in `polymarket/` and was retired after its paper results (run it with `BOT=polymarket node server.js`).
+
+## Forex desk (`forex/`)
+
+Three rule-based strategies on EURUSD, GBPUSD, USDJPY and XAUUSD:
+
+| Strategy | Timeframe | Entry | Exit |
+|---|---|---|---|
+| Trend breakout | 1h | 20-bar high/low break in the direction of EMA50 vs EMA200 | SL 2×ATR, TP 4×ATR |
+| London breakout | 15m | First break of the 00:00–07:00 UTC range, 07:00–10:00 UTC | SL at the other side of the range, TP 1.5R, flat by 16:00 UTC |
+| Night mean-reversion | 15m | Close outside Bollinger(20,2) with RSI(14) <30 / >70, 21:00–06:00 UTC | SL 1.5×ATR, TP at the middle band, 2h time stop |
+
+Costs: spread taken from the bid/ask history plus an extra Exness spread (Standard profile) or $3.50/lot/side commission (Raw Spread profile). Stops are checked before targets inside a bar.
+
+**Backtest.** Downloads 1-minute bid/ask history from Dukascopy into `forex/data/cache/` (resumable), then replays it. A strategy is marked **Pass** only if it has 30+ trades, profit factor above 1.1, t-stat above 2, and is profitable in both the first 60% and the last 40% of the period. The first run (24 months) starts automatically and can take hours on a small VPS because the download is rate-limited.
+
+**Live paper.** Needs an Exness Trader API key. Every minute it pulls the latest candles from Exness and runs the same engine.
+
+**Live orders.** Off unless the server has `LIVE_TRADING=1` **and** a strategy's live toggle is switched on in Admin. Orders go out with SL and TP attached. Size is capped by "Live max lots", and new orders stop once the day's equity loss reaches "Live daily loss limit".
+
+Server settings in `/etc/paperbot.env`:
+
+```
+ADMIN_TOKEN=...
+EXN_API_KEY=...          # Exness API key
+EXN_PRIVATE_KEY=...      # 128 hex chars or PKCS#8 PEM; never commit it
+EXN_ACCOUNT_ID=...       # trading account number
+EXN_GATEWAY=https://...  # gateway URL from Exness key management
+LIVE_TRADING=0           # 1 allows real orders
+```
+
+---
+
+# Polymarket paper bot (retired, `polymarket/`)
 
 ![Dashboard](docs/screenshot.png)
 

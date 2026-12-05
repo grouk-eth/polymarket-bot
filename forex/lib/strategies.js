@@ -1,0 +1,79 @@
+// Three well-known rule sets. None is assumed to work: the backtest decides.
+// Each strategy gets closed bars of its timeframe (mid prices) and returns at most one signal:
+// { side: 'buy'|'sell', sl, tp, maxBars? } — prices are mid; the simulator applies bid/ask.
+'use strict';
+
+function ema(prev, x, n) { return prev == null ? x : prev + (2 / (n + 1)) * (x - prev); }
+
+// Wilder ATR over closed bars
+class ATR {
+  constructor(n) { this.n = n; this.v = null; this.prevC = null; this.k = 0; }
+  push(b) {
+    const tr = this.prevC == null ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - this.prevC), Math.abs(b.l - this.prevC));
+    this.prevC = b.c; this.k++;
+    this.v = this.v == null ? tr : this.v + (tr - this.v) / this.n;
+    return this.k >= this.n ? this.v : null;
+  }
+}
+
+// 1) Trend: H1, EMA50 > EMA200 filter + 20-bar Donchian breakout. SL 2 ATR, TP 4 ATR.
+function trend() {
+  let e50 = null, e200 = null, n = 0; const hist = []; const atr = new ATR(14);
+  return {
+    id: 'trend', name: 'Trend breakout', tf: 60,
+    onBar(b) {
+      n++; e50 = ema(e50, b.c, 50); e200 = ema(e200, b.c, 200); const a = atr.push(b);
+      const prev = hist.slice(-20); hist.push(b); if (hist.length > 30) hist.shift();
+      if (n < 220 || !a || prev.length < 20) return null;
+      const hi = Math.max(...prev.map((x) => x.h)), lo = Math.min(...prev.map((x) => x.l));
+      if (e50 > e200 && b.c > hi) return { side: 'buy', sl: b.c - 2 * a, tp: b.c + 4 * a };
+      if (e50 < e200 && b.c < lo) return { side: 'sell', sl: b.c + 2 * a, tp: b.c - 4 * a };
+      return null;
+    },
+  };
+}
+
+// 2) London breakout: range of 00:00–07:00 UTC; trade first break 07:00–10:00; SL other side; TP 1.5R; exit 16:00.
+function london() {
+  let day = null, hi = -Infinity, lo = Infinity, traded = false; const ranges = [];
+  return {
+    id: 'london', name: 'London breakout', tf: 15,
+    onBar(b) {
+      const d = new Date(b.t); const dk = d.toISOString().slice(0, 10); const hr = d.getUTCHours() + d.getUTCMinutes() / 60;
+      if (dk !== day) { if (day && hi > lo) { ranges.push(hi - lo); if (ranges.length > 20) ranges.shift(); } day = dk; hi = -Infinity; lo = Infinity; traded = false; }
+      const end = hr + 0.25; // bar close time
+      if (end <= 7) { hi = Math.max(hi, b.h); lo = Math.min(lo, b.l); return null; }
+      if (traded || end > 10 || !(hi > lo) || ranges.length < 10) return null;
+      const avg = ranges.reduce((x, y) => x + y, 0) / ranges.length; const w = hi - lo;
+      if (w > 1.5 * avg || w < 0.3 * avg) return null;
+      const bars = Math.round((16 - end) * 4);
+      if (b.c > hi) { traded = true; return { side: 'buy', sl: lo, tp: b.c + 1.5 * (b.c - lo), maxBars: bars * 15 }; }
+      if (b.c < lo) { traded = true; return { side: 'sell', sl: hi, tp: b.c - 1.5 * (hi - b.c), maxBars: bars * 15 }; }
+      return null;
+    },
+  };
+}
+
+// 3) Mean reversion: M15 Bollinger(20,2) + RSI(14) in the quiet session 21:00–06:00 UTC.
+function meanrev() {
+  const closes = []; const atr = new ATR(14); let gain = null, loss = null, prevC = null;
+  return {
+    id: 'meanrev', name: 'Night mean-reversion', tf: 15,
+    onBar(b) {
+      const a = atr.push(b);
+      if (prevC != null) { const ch = b.c - prevC; gain = gain == null ? Math.max(ch, 0) : (gain * 13 + Math.max(ch, 0)) / 14; loss = loss == null ? Math.max(-ch, 0) : (loss * 13 + Math.max(-ch, 0)) / 14; }
+      prevC = b.c; closes.push(b.c); if (closes.length > 20) closes.shift();
+      if (closes.length < 20 || !a || gain == null) return null;
+      const hr = new Date(b.t + 15 * 60000).getUTCHours();
+      if (!(hr >= 21 || hr < 6)) return null;
+      const m = closes.reduce((x, y) => x + y, 0) / 20; const sd = Math.sqrt(closes.reduce((x, y) => x + (y - m) ** 2, 0) / 20);
+      const rsi = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+      if (b.c < m - 2 * sd && rsi < 30) return { side: 'buy', sl: b.c - 1.5 * a, tp: m, maxBars: 8 * 15 };
+      if (b.c > m + 2 * sd && rsi > 70) return { side: 'sell', sl: b.c + 1.5 * a, tp: m, maxBars: 8 * 15 };
+      return null;
+    },
+  };
+}
+
+const ALL = { trend, london, meanrev };
+module.exports = { ALL };

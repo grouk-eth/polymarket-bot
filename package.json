@@ -1,9 +1,13 @@
 {
-  "name": "polymarket-paper-bot",
+  "name": "trading-desk",
   "version": "0.1.0",
   "private": true,
-  "description": "Paper-trading bot and live dashboard for Polymarket 5-minute crypto Up/Down markets",
+  "description": "Forex desk (EURUSD, GBPUSD, USDJPY, XAUUSD): backtest, live paper and optional Exness live orders. Retired Polymarket paper bot in polymarket/.",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=22" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }

@@ -19,7 +19,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 # --- packages: git, firewall, Node 22, Caddy (HTTPS) ---
 apt-get update
-apt-get install -y curl git ufw gnupg debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -y curl git ufw xz-utils gnupg debian-keyring debian-archive-keyring apt-transport-https
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt-get install -y nodejs
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg

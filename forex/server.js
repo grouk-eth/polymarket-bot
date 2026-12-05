@@ -1,0 +1,189 @@
+// Forex desk: backtests (Dukascopy history), live paper trading (Exness prices), and an
+// optional, off-by-default live execution path on Exness. One engine drives all three.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { fork } = require('child_process');
+const { SYMBOLS } = require('./lib/data');
+const { Engine, metrics } = require('./lib/engine');
+const { ALL } = require('./lib/strategies');
+const { Exness } = require('./lib/exness');
+
+const ROOT = __dirname;
+const DATA = path.join(ROOT, 'data');
+fs.mkdirSync(DATA, { recursive: true });
+const STATE_FILE = path.join(DATA, 'state.json');
+const PORT = Number(process.env.PORT || 8787);
+const LIVE_ALLOWED = process.env.LIVE_TRADING === '1';
+
+const DEFAULTS = {
+  riskPct: 0.5, costs: 'standard', paperBalance: 10000,
+  live: { trend: false, london: false, meanrev: false }, maxLots: 0.01, dailyLossUsd: 5, killed: false,
+};
+let S;
+try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); S.config = { ...DEFAULTS, ...S.config, live: { ...DEFAULTS.live, ...(S.config || {}).live } }; }
+catch { S = { config: { ...DEFAULTS }, paperTrades: [], liveTrades: [], decisions: [], startedAt: Date.now() }; }
+let saveT = null;
+function save() { if (saveT) return; saveT = setTimeout(() => { saveT = null; fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(S)); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); }, 2000); }
+function log(type, msg) { S.decisions.unshift({ t: Date.now(), type, msg }); if (S.decisions.length > 300) S.decisions.length = 300; save(); }
+
+let ADMIN = process.env.ADMIN_TOKEN;
+if (!ADMIN) { const f = path.join(DATA, 'admin-token'); try { ADMIN = fs.readFileSync(f, 'utf8').trim(); } catch { ADMIN = crypto.randomBytes(12).toString('hex'); fs.writeFileSync(f, ADMIN, { mode: 0o600 }); } }
+
+// ---------- Exness connection ----------
+const X = { status: 'no key', error: null, account: null, symbolMap: {}, prices: {}, conditions: {}, dayStartEquity: null, day: null };
+let ex = null;
+async function connectExness() {
+  if (!process.env.EXN_API_KEY) { X.status = 'no key'; return; }
+  try {
+    ex = new Exness({ apiKey: process.env.EXN_API_KEY, privateKey: process.env.EXN_PRIVATE_KEY, accountId: process.env.EXN_ACCOUNT_ID, gateway: process.env.EXN_GATEWAY });
+    await ex.connect(); X.account = await ex.account();
+    const inst = await ex.req('GET', `/v1/configuration/accounts/${ex.acc}/instruments`);
+    const names = (inst.instruments || inst || []).map((i) => (typeof i === 'string' ? i : i.instrument || i.name)).filter(Boolean);
+    for (const s of Object.keys(SYMBOLS)) X.symbolMap[s] = names.find((n) => n === s) || names.find((n) => n.startsWith(s)) || s;
+    X.status = 'connected'; X.error = null; log('exness', `Connected to account ${ex.acc}`);
+  } catch (e) { X.status = 'error'; X.error = e.message; ex = null; log('error', `Exness: ${e.message}`); }
+}
+
+// ---------- paper engine on live Exness bars ----------
+let E = null; let warm = false; const lastBar = {};
+function newEngine() {
+  const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: S.config.costs });
+  e.onSignal = (sig) => { if (warm) { log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
+  e.onTrade = (tr) => { if (!warm) return; S.paperTrades.unshift(tr); if (S.paperTrades.length > 2000) S.paperTrades.length = 2000; log('paper', `${tr.strategy} ${tr.sym} ${tr.side} ${tr.why.toUpperCase()} ${tr.pnl >= 0 ? '+' : ''}$${tr.pnl.toFixed(2)}`); if (tr.why === 'time') liveClose(tr); else liveMap.delete(tr.strategy + tr.sym); save(); };
+  return e;
+}
+const fmt = (sym, v) => v.toFixed(SYMBOLS[sym].scale === 1e5 ? 5 : 3);
+async function warmup() {
+  E = newEngine(); warm = false;
+  const to = new Date(); to.setUTCSeconds(0, 0);
+  for (let d = 14; d >= 1; d--) {
+    const a = new Date(to - d * 864e5), b = new Date(to - (d - 1) * 864e5);
+    const merged = [];
+    for (const s of Object.keys(SYMBOLS)) { try { for (const c of await ex.candles(X.symbolMap[s], a, b)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
+    merged.sort((x, y) => x[0] - y[0]);
+    for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { E.bar(s, c); lastBar[s] = t; }
+  }
+  warm = true; log('paper', 'Warm-up done, paper trading live');
+}
+async function poll() {
+  if (!ex || !warm) return;
+  const now = Date.now(); const cur = now - (now % 60000);
+  for (const s of Object.keys(SYMBOLS)) {
+    try {
+      const bars = await ex.candles(X.symbolMap[s], new Date(cur - 10 * 60000), new Date(cur));
+      for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; }
+    } catch (e) { X.error = `${s}: ${e.message}`; }
+  }
+}
+
+// ---------- optional live execution (off unless LIVE_TRADING=1 and enabled per strategy) ----------
+const liveMap = new Map(); // strategy+sym -> {positionId}
+async function liveOpen(sig) {
+  const c = S.config;
+  if (!LIVE_ALLOWED || !ex || c.killed || !c.live[sig.strategy]) return;
+  try {
+    const st = await ex.snapshot(); const eq = Number(st.account_state?.equity);
+    const today = new Date().toISOString().slice(0, 10);
+    if (X.day !== today) { X.day = today; X.dayStartEquity = eq; }
+    if (X.dayStartEquity - eq >= c.dailyLossUsd) { c.killed = true; log('risk', 'Live daily loss limit hit, live trading stopped'); save(); return; }
+    const sym = X.symbolMap[sig.sym];
+    const cond = X.conditions[sym] || (X.conditions[sym] = await ex.conditions(sym));
+    const min = Number(cond.volume_min || 0.01), step = Number(cond.volume_step || 0.01);
+    // size from real equity and risk %, capped by maxLots
+    const dist = Math.abs((sig.side === 'buy' ? X.prices[sig.sym]?.ask : X.prices[sig.sym]?.bid) - sig.sl);
+    const perLot = dist * SYMBOLS[sig.sym].contract / (sig.sym.startsWith('USD') ? sig.sl : 1);
+    let lots = Math.floor(((eq * c.riskPct / 100) / perLot) / step) * step;
+    lots = Math.min(lots, c.maxLots);
+    if (!(lots >= min)) { log('live', `${sig.sym} skipped: equity $${eq.toFixed(2)} too small for ${c.riskPct}% risk at min ${min} lot`); return; }
+    const before = new Set((st.positions || []).map((p) => p.position_id));
+    const ack = await ex.openPosition({ sym, side: sig.side, volume: lots.toFixed(2), sl: fmt(sig.sym, sig.sl), tp: fmt(sig.sym, sig.tp), comment: `fx-${sig.strategy}` });
+    log('live', `ORDER ${sig.side.toUpperCase()} ${sym} ${lots.toFixed(2)} lots sent (op ${ack.operation_id})`);
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const op = await ex.operation(ack.operation_id);
+      if (op.status === 'pending') continue;
+      if (op.status !== 'confirmed') { log('error', `Order ${op.status}: ${op.error_message || ''}`); return; }
+      const after = await ex.snapshot();
+      const p = (after.positions || []).find((x) => !before.has(x.position_id) && x.instrument === sym);
+      if (p) liveMap.set(sig.strategy + sig.sym, p.position_id);
+      S.liveTrades.unshift({ t: Date.now(), strategy: sig.strategy, sym, side: sig.side, lots, positionId: p?.position_id || null, price: p?.open_price ?? null });
+      log('live', `FILLED ${sym} position ${p?.position_id || '?'}`); save(); return;
+    }
+    log('error', `Order ${ack.operation_id} still pending, check Exness`);
+  } catch (e) { log('error', `Live order failed: ${e.message}`); }
+}
+async function liveClose(tr) {
+  const id = liveMap.get(tr.strategy + tr.sym); if (!id || !ex) return;
+  try { await ex.closePosition(id); liveMap.delete(tr.strategy + tr.sym); log('live', `CLOSE ${tr.sym} position ${id} (time stop)`); } catch (e) { log('error', `Live close failed: ${e.message}`); }
+}
+
+// ---------- backtest worker ----------
+let worker = null;
+function readJSON(f) { try { return JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')); } catch { return null; } }
+function startBacktest(months, costs) {
+  if (worker) return false;
+  worker = fork(path.join(ROOT, 'backtest.js'), [String(months), costs], { stdio: 'ignore' });
+  worker.on('exit', (code) => { worker = null; log('backtest', code === 0 ? 'Backtest finished' : 'Backtest failed'); });
+  log('backtest', `Backtest started: ${months} months, ${costs} costs`); return true;
+}
+
+// ---------- API ----------
+function snapshot() {
+  const paper = {};
+  for (const s of Object.keys(ALL)) paper[s] = { name: ALL[s]().name, balance: E ? E.acct[s] : S.config.paperBalance, ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
+  const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t })) : [];
+  return {
+    now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
+    exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
+    config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
+    backtest: { running: !!worker, progress: readJSON('backtest-progress.json'), result: readJSON('backtest.json') },
+  };
+}
+const send = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+const body = (req) => new Promise((ok) => { let b = ''; req.on('data', (d) => { b += d; if (b.length > 1e5) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { ok({}); } }); });
+const clients = new Set();
+setInterval(() => { if (!clients.size) return; const d = `data: ${JSON.stringify(snapshot())}\n\n`; for (const r of clients) r.write(d); }, 2000);
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/api/stream') {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    res.write(`data: ${JSON.stringify(snapshot())}\n\n`); clients.add(res); req.on('close', () => clients.delete(res)); return;
+  }
+  if (url.pathname === '/api/state') return send(res, 200, snapshot());
+  if (url.pathname.startsWith('/api/admin/')) {
+    if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+    const tok = String(req.headers['x-admin-token'] || '');
+    if (tok.length !== ADMIN.length || !crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(ADMIN))) return send(res, 401, { error: 'Wrong admin token' });
+    const b = await body(req); const act = url.pathname.slice(11); const c = S.config;
+    if (act === 'check') return send(res, 200, { ok: true });
+    if (act === 'config') {
+      for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) if (b[k] != null && Number.isFinite(Number(b[k])) && Number(b[k]) >= 0) c[k] = Number(b[k]);
+      if (b.costs === 'standard' || b.costs === 'raw') c.costs = b.costs;
+      if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
+      c.riskPct = Math.min(c.riskPct, 2); log('admin', 'Settings updated'); save(); return send(res, 200, { ok: true });
+    }
+    if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
+    if (act === 'backtest') { const ok = startBacktest(Math.max(1, Math.min(60, Number(b.months) || 24)), b.costs === 'raw' ? 'raw' : 'standard'); return send(res, ok ? 200 : 409, ok ? { ok } : { error: 'Backtest already running' }); }
+    if (act === 'reset') { S.paperTrades = []; S.decisions = []; if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); warmup().catch((e) => log('error', e.message)); } log('admin', 'Paper results reset'); save(); return send(res, 200, { ok: true }); }
+    return send(res, 404, { error: 'unknown' });
+  }
+  const fp = path.join(ROOT, 'public', url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).replace(/^([/\\]*\.\.)+/, ''));
+  if (!fp.startsWith(path.join(ROOT, 'public'))) return send(res, 403, {});
+  fs.readFile(fp, (err, buf) => {
+    if (err) return send(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'content-type': ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(fp)] || 'application/octet-stream') + '; charset=utf-8' }); res.end(buf);
+  });
+}).listen(PORT, () => console.log(`Forex desk on :${PORT}`));
+
+(async () => {
+  await connectExness();
+  if (ex) { try { await warmup(); } catch (e) { log('error', `Warm-up failed: ${e.message}`); } }
+  setInterval(() => poll().catch(() => {}), 60000);
+  setInterval(() => { if (!ex) connectExness().then(() => ex && warmup()).catch(() => {}); }, 300000);
+  if (!readJSON('backtest.json') && !worker) startBacktest(24, S.config.costs);
+})();
+process.on('SIGTERM', () => { if (worker) worker.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });
