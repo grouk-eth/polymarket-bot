@@ -8,7 +8,8 @@ const crypto = require('crypto');
 const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
-const { ALL, ALLX } = require('./lib/strategies');
+const { ALL, ALLX, BT, DAILY } = require('./lib/strategies');
+const NOLIVE = ['scalp', 'trendfix', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 
@@ -104,6 +105,8 @@ async function warmup() {
   const realized = (k) => S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === k).reduce((a, t) => a + t.pnl, 0);
   for (const k of Object.keys(E.acct)) E.acct[k] = realized(k); // replayed positions are sized on the real balance
   const to = new Date(); to.setUTCSeconds(0, 0);
+  // daily-trend strategies need 60-120 days of daily bars; Exness serves M1 only, so earlier days come from Yahoo daily (gold = COMEX futures, used for returns/ATR only)
+  for (const s of ['BTCUSD', 'ETHUSD', 'XAUUSD']) { try { const rows = (await yahoo.daily(s, 200)).filter((b) => b.t < Date.now() - (Date.now() % 864e5)); for (const k of DAILY) E.st[s + k].seed(rows); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
   const merged = [];
   for (const s of Object.keys(SYMBOLS)) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
   merged.sort((x, y) => x[0] - y[0]);
@@ -148,7 +151,7 @@ function liveFx() {
 const liveMap = new Map(); // strategy+sym -> {positionId}
 async function liveOpen(sig) {
   const c = S.config;
-  if (!LIVE_ALLOWED || !ex || c.killed || ['scalp', 'trendfix'].includes(sig.strategy) || !c.live[sig.strategy]) return; // experiments are paper/backtest only
+  if (!LIVE_ALLOWED || !ex || c.killed || NOLIVE.includes(sig.strategy) || !c.live[sig.strategy]) return; // experiments are paper/backtest only
   try {
     const st = await ex.snapshot(); const eq = Number(st.account_state?.equity);
     const today = new Date().toISOString().slice(0, 10);
@@ -236,7 +239,7 @@ http.createServer(async (req, res) => {
     if (act === 'config') {
       for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) if (b[k] != null && Number.isFinite(Number(b[k])) && Number(b[k]) >= 0) c[k] = Number(b[k]);
       if (['standard', 'raw', 'stress'].includes(b.costs)) c.costs = b.costs;
-      if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (!['scalp', 'trendfix'].includes(s) && typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
+      if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (!NOLIVE.includes(s) && typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
       c.riskPct = Math.min(c.riskPct, 2); log('admin', 'Settings updated'); save(); return send(res, 200, { ok: true });
     }
     if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
@@ -262,6 +265,6 @@ http.createServer(async (req, res) => {
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);
-  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || Object.keys(k === 'exn' ? ALLX : ALL).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, S.config.costs, k); } // also re-run a result that predates a new strategy
+  for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || Object.keys(k === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([n]) => !DAILY.includes(n))) : BT).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
 process.on('SIGTERM', () => { for (const w of Object.values(workers)) w.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });

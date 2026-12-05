@@ -40,12 +40,17 @@ class Engine {
         const dist = Math.abs(px - p.sl); if (!(dist > 0) || (p.side === 'buy' ? p.sl >= px || p.tp <= px : p.sl <= px || p.tp >= px)) { this.open.delete(k); continue; }
         const costPx = 2 * half + (c.comm ? 2 * c.comm / SYMBOLS[sym].contract * (sym.startsWith('USD') ? px : 1) : 0); // round-trip spread + commission in price units
         if (p.maxCostFrac && costPx > p.maxCostFrac * dist) { this.open.delete(k); continue; } // scalps only when costs are a small part of the stop
-        const riskUsd = this.acct[s] * this.o.riskPct / 100;
+        const riskUsd = this.acct[s] * this.o.riskPct / 100 * (p.riskScale || 1);
         const perLot = Math.abs(this.usd(sym, dist, 1, px));
         const lots = Math.floor((riskUsd / perLot) * 100) / 100;
         if (lots < 0.01) { this.open.delete(k); continue; }
         Object.assign(p, { pending: false, entry: px, lots, t: b.t, risk: lots * perLot, fee: c.comm * lots });
         this.acct[s] -= p.fee;
+      }
+      if (p.exitNext) { // trend flipped: leave at this bar's open, then enter the new direction
+        this.close(k, s, sym, p, p.side === 'buy' ? b.bo - half : b.ao + half, 'flip', b.t);
+        if (p.then) { this.open.set(k, { ...p.then, pending: true, sym, strategy: s }); if (this.onSignal) this.onSignal({ sym, strategy: s, ...p.then, t: b.t }); }
+        continue;
       }
       const lo = p.side === 'buy' ? b.bl - half : b.al + half; const hi = p.side === 'buy' ? b.bh - half : b.ah + half;
       const open = p.side === 'buy' ? b.bo - half : b.ao + half; const close = p.side === 'buy' ? b.bc - half : b.ac + half;
@@ -74,7 +79,9 @@ class Engine {
     for (const s of this.o.strategies) {
       const strat = this.st[sym + s]; if (strat.tf !== tf) continue;
       const sig = strat.onBar(a); const k = sym + s;
-      if (!sig || this.open.has(k)) continue;
+      if (!sig) continue;
+      const cur = this.open.get(k);
+      if (cur) { if (sig.reverse && !cur.pending && !cur.exitNext && cur.side !== sig.side) { cur.exitNext = true; cur.then = sig; } continue; }
       this.open.set(k, { ...sig, pending: true, sym, strategy: s });
       if (this.onSignal) this.onSignal({ sym, strategy: s, ...sig, t: a.t + tf * 60000 });
     }

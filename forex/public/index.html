@@ -314,8 +314,8 @@ const cv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n)
 const SYMS = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'BTCUSD', 'ETHUSD'];
 const DEC = { EURUSD: 5, GBPUSD: 5, USDJPY: 3, XAUUSD: 2, BTCUSD: 2, ETHUSD: 2 };
 const PIP = { EURUSD: 1e-4, GBPUSD: 1e-4, USDJPY: 0.01, XAUUSD: 0.1, BTCUSD: 1, ETHUSD: 0.1 };
-const SC = { trend: '--cy', london: '--gold', meanrev: '--vio', scalp: '--up', trendfix: '--dn', mom5: '--cy', mom15: '--gold', mom30: '--vio' };
-const SN = { trend: 'TREND', london: 'LONDON', meanrev: 'MEANREV', scalp: 'SCALP 1M', trendfix: 'TREND 50/100', mom5: 'BREAKOUT 5M', mom15: 'BREAKOUT 15M', mom30: 'BREAKOUT 30M' };
+const SC = { trend: '--cy', london: '--gold', meanrev: '--vio', scalp: '--up', trendfix: '--dn', mom5: '--cy', mom15: '--gold', mom30: '--vio', tsmom60: '--cy', tsmom120: '--blue2' };
+const SN = { trend: 'TREND', london: 'LONDON', meanrev: 'MEANREV', scalp: 'SCALP 1M', trendfix: 'TREND 50/100', mom5: 'BREAKOUT 5M', mom15: 'BREAKOUT 15M', mom30: 'BREAKOUT 30M', tsmom60: 'DAILY TREND 60D', tsmom120: 'DAILY TREND 120D' };
 const UNIT = () => (/BTC|ETH/.test(SYM) ? 'USD' : 'PIP');
 const px = (s, v) => v == null || !isFinite(v) ? '—' : Number(v).toFixed(DEC[s]);
 const money = (v, sign) => v == null ? '—' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -693,7 +693,7 @@ function tables(d) {
   if (!filled) {
     for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) $(k).value = d.config[k];
     $('costs').value = d.config.costs;
-    $('liveBox').innerHTML = Object.keys(d.paper).filter((k) => k !== 'scalp' && k !== 'trendfix').map((k) => `<label><input type="checkbox" data-live="${k}" ${d.config.live[k] ? 'checked' : ''} ${d.liveAllowed ? '' : 'disabled'}>LIVE · ${SN[k]}</label>`).join('');
+    $('liveBox').innerHTML = Object.keys(d.paper).filter((k) => !['scalp', 'trendfix', 'tsmom60', 'tsmom120'].includes(k)).map((k) => `<label><input type="checkbox" data-live="${k}" ${d.config.live[k] ? 'checked' : ''} ${d.liveAllowed ? '' : 'disabled'}>LIVE · ${SN[k]}</label>`).join('');
     filled = true;
   }
 }

@@ -137,6 +137,30 @@ function mom(tf) {
   };
 }
 
-const ALL = { trend, london, meanrev, scalp, trendfix };
+// 7) Slow trend following on DAILY bars (UTC day), BTC / ETH / gold only (FX trend did not work in the research test).
+// Long if the close is above the close LB days ago, short if below; hold until the sign flips (exit at the next open and
+// reverse). Disaster stop 2 x ATR(20 daily); sized at half the normal risk because it holds for weeks.
+// History: seed() takes earlier daily bars (Yahoo) because Exness serves M1 only; bars at or before the last seeded day are ignored.
+function tsmom(LB) {
+  return (sym) => {
+    const SYMS = ['BTCUSD', 'ETHUSD', 'XAUUSD']; const bars = []; let lastT = -Infinity;
+    const take = (b) => { if (b.t <= lastT) return; lastT = b.t; bars.push(b); if (bars.length > LB + 40) bars.shift(); };
+    return {
+      id: 'tsmom' + LB, name: `Daily trend ${LB}d`, tf: 1440,
+      seed(rows) { for (const b of rows) take(b); },
+      onBar(b) {
+        const had = bars.length; take(b); if (bars.length === had && bars[bars.length - 1] !== b) return null;
+        if (!SYMS.includes(sym) || bars.length < LB + 2) return null;
+        const c = b.c, ref = bars[bars.length - 1 - LB].c; if (!(ref > 0) || c === ref) return null;
+        let a = 0; for (let i = bars.length - 20; i < bars.length; i++) { const x = bars[i], pc = bars[i - 1].c; a += Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc)); } a /= 20;
+        const o = { reverse: true, riskScale: 0.5 };
+        return c > ref ? { side: 'buy', sl: c - 2 * a, tp: c + 40 * a, ...o } : { side: 'sell', sl: c + 2 * a, tp: c - 40 * a, ...o };
+      },
+    };
+  };
+}
+
+const ALL = { trend, london, meanrev, scalp, trendfix, tsmom60: tsmom(60), tsmom120: tsmom(120) };
+const DAILY = ['tsmom60', 'tsmom120']; // paper only: validated by a separate daily research script, not by the 1-minute backtest
 const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30) };
-module.exports = { ALL, ALLX: { ...ALL, ...RESEARCH } };
+module.exports = { ALL, ALLX: { ...ALL, ...RESEARCH }, DAILY, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !DAILY.includes(k))) };

@@ -34,4 +34,13 @@ async function quote(sym) {
   const m = (await r.json()).chart.result[0].meta; if (!m || m.regularMarketPrice == null) return null;
   return { px: m.regularMarketPrice, t: (m.regularMarketTime || 0) * 1000 };
 }
-module.exports = { candles, quote, MAP };
+// Daily bars for seeding the slow trend strategies (they need 60-120 days of history; Exness serves M1 only).
+async function daily(sym, days) {
+  const to = Math.floor(Date.now() / 1000), from = to - days * 86400;
+  const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(MAP[sym])}?interval=1d&period1=${from}&period2=${to}`, { headers: { 'user-agent': 'Mozilla/5.0 (fx-desk)' }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error('Yahoo ' + r.status);
+  const res = ((await r.json()).chart.result || [])[0]; if (!res || !res.timestamp) return [];
+  const q = res.indicators.quote[0];
+  return res.timestamp.map((ts, k) => ({ t: ts * 1000 - ((ts * 1000) % 864e5), o: q.open[k], h: q.high[k], l: q.low[k], c: q.close[k] })).filter((b) => b.o > 0 && b.h > 0 && b.l > 0 && b.c > 0);
+}
+module.exports = { candles, quote, daily, MAP };
