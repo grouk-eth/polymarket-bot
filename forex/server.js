@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { fork } = require('child_process');
-const { SYMBOLS, day: histDay } = require('./lib/data');
+const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
 const { ALL } = require('./lib/strategies');
 const { Exness } = require('./lib/exness');
@@ -81,23 +81,31 @@ function newEngine() {
 const fmt = (sym, v) => v.toFixed(SYMBOLS[sym].scale === 1e5 ? 5 : 3);
 // One price source for paper trading: Exness when connected, else Yahoo (see lib/yahoo.js).
 const FEED_OFF = process.env.PRICE_FEED === 'off';
+const FEED_ON = () => !FEED_OFF;
 const feedName = () => (ex ? 'exness' : FEED_OFF ? 'none' : 'yahoo');
-const feedCandles = (s, a, b) => (ex ? ex.candles(X.symbolMap[s], a, b) : yahoo.candles(s, a, b));
+const feedCandles = (s, a, b) => (ex ? ex.candles(X.symbolMap[s], a, b) : SYMBOLS[s].src === 'crypto' ? cryptoRange(s, a.getTime(), b.getTime()) : yahoo.candles(s, a, b));
+// Warm-up history per symbol. Strategies need days of bars before they can trade (trend: ~9 days of H1,
+// London: 10 days of ranges), so crypto loads 20 days from Binance and FX uses cached Dukascopy days + Yahoo.
+async function warmBars(s, to) {
+  const out = []; const day0 = to.getTime() - (to.getTime() % 864e5);
+  if (ex) { for (let d = 14; d >= 1; d--) out.push(...await ex.candles(X.symbolMap[s], new Date(to - d * 864e5), new Date(to - (d - 1) * 864e5))); return out; }
+  if (SYMBOLS[s].src === 'crypto') {
+    for (let d = 20; d >= 1; d--) out.push(...await histDay(s, new Date(day0 - d * 864e5)));
+    out.push(...await cryptoRange(s, day0, to.getTime())); return out;
+  }
+  if (s !== 'XAUUSD') for (let d = 21; d >= 7; d--) out.push(...await histDay(s, new Date(day0 - d * 864e5), { cacheOnly: true })); // gold here is futures, never mix with spot history
+  out.push(...await yahoo.candles(s, new Date(to - 6 * 864e5), to)); return out;
+}
 async function warmup() {
   const fn = feedName(); if (fn === 'none') return; X.feed = fn;
   E = newEngine(); warm = false;
   const to = new Date(); to.setUTCSeconds(0, 0);
-  const span = fn === 'yahoo' ? 6 : 14; // Yahoo only serves about a week of 1-minute bars
-  const step = fn === 'yahoo' ? span : 1; // Yahoo: one request for the whole week
-  for (let d = span; d >= 1; d -= step) {
-    const a = new Date(to - d * 864e5), b = new Date(to - (d - step) * 864e5);
-    const merged = [];
-    for (const s of Object.keys(SYMBOLS)) { try { for (const c of await feedCandles(s, a, b)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
-    merged.sort((x, y) => x[0] - y[0]);
-    for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
-  }
+  const merged = [];
+  for (const s of Object.keys(SYMBOLS)) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
+  merged.sort((x, y) => x[0] - y[0]);
+  for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
   for (const k of Object.keys(E.acct)) { E.acct[k] = S.config.paperBalance; E.curve[k] = []; } E.trades = []; // warm-up trades are not real results
-  warm = true; log('paper', `Warm-up done, paper trading on ${fn === 'yahoo' ? 'Yahoo prices (mid + assumed spread, gold = futures)' : 'Exness prices'}`);
+  warm = true; log('paper', `Warm-up done, paper trading on ${fn === 'yahoo' ? 'Binance (crypto) and Yahoo (FX, gold futures) prices' : 'Exness prices'}`);
 }
 async function poll() {
   if (!warm || feedName() !== X.feed) return;
@@ -108,6 +116,26 @@ async function poll() {
       for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; }
     } catch (e) { X.error = `${s}: ${e.message}`; }
   }
+}
+
+// ---------- live ticks for the dashboard (display only; the strategies still act on closed 1-minute bars) ----------
+const LIVE = {};
+function liveCrypto() {
+  const BN = { BTCUSDT: 'BTCUSD', ETHUSDT: 'ETHUSD' }, CB = { 'BTC-USD': 'BTCUSD', 'ETH-USD': 'ETHUSD' }; let tries = 0;
+  const connect = () => {
+    const cb = tries >= 3; let ws, dead = false;
+    const retry = () => { if (dead) return; dead = true; tries++; setTimeout(connect, Math.min(30000, 2000 * tries)); };
+    try { ws = new WebSocket(cb ? 'wss://ws-feed.exchange.coinbase.com' : 'wss://data-stream.binance.vision/stream?streams=btcusdt@trade/ethusdt@trade'); } catch { return retry(); }
+    ws.onopen = () => { if (cb) ws.send(JSON.stringify({ type: 'subscribe', product_ids: Object.keys(CB), channels: ['ticker'] })); };
+    ws.onmessage = (e) => { try { const m = JSON.parse(e.data); tries = 0;
+      if (cb) { if (m.type === 'ticker' && CB[m.product_id]) LIVE[CB[m.product_id]] = { px: +m.price, t: Date.now() }; }
+      else if (m.data && m.data.e === 'trade' && BN[m.data.s]) LIVE[BN[m.data.s]] = { px: +m.data.p, t: Date.now() }; } catch {} };
+    ws.onerror = retry; ws.onclose = retry;
+  };
+  connect();
+}
+function liveFx() {
+  setInterval(async () => { for (const s of Object.keys(SYMBOLS)) { if (SYMBOLS[s].src === 'crypto') continue; try { const q = await yahoo.quote(s); if (q) LIVE[s] = { px: q.px, t: q.t }; } catch {} } }, 15000);
 }
 
 // ---------- optional live execution (off unless LIVE_TRADING=1 and enabled per strategy) ----------
@@ -172,7 +200,7 @@ function snapshot() {
   const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t })) : [];
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
-    last: Object.fromEntries(Object.keys(SYMBOLS).map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; return [s, b ? { c: b.c, t: b.t, sp: b.sp, chg: (b.c - p.c) / p.c * 100, src: c.src } : null]; })),
+    last: Object.fromEntries(Object.keys(SYMBOLS).map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const lv = !ex && FEED_ON() && LIVE[s]; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
     feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
     config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
@@ -219,6 +247,7 @@ http.createServer(async (req, res) => {
 (async () => {
   await connectExness();
   if (feedName() === 'none') { loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
+  if (!FEED_OFF) { liveCrypto(); liveFx(); }
   try { await warmup(); } catch (e) { log('error', `Warm-up failed: ${e.message}`); }
   if (!(C15.EURUSD || []).length) { log('error', 'No live prices yet, charts use Dukascopy history'); loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
   setInterval(() => poll().catch(() => {}), 60000);

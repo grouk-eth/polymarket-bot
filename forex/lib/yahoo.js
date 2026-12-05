@@ -27,4 +27,11 @@ async function candles(sym, from, to) {
   }
   throw lastErr;
 }
-module.exports = { candles, MAP };
+// Latest traded price (a few seconds old at most while the market is open).
+async function quote(sym) {
+  const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(MAP[sym])}?interval=1d&range=1d`, { headers: { 'user-agent': 'Mozilla/5.0 (fx-desk)' }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error('Yahoo ' + r.status);
+  const m = (await r.json()).chart.result[0].meta; if (!m || m.regularMarketPrice == null) return null;
+  return { px: m.regularMarketPrice, t: (m.regularMarketTime || 0) * 1000 };
+}
+module.exports = { candles, quote, MAP };
