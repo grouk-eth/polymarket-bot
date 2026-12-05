@@ -110,7 +110,8 @@ async function warmup() {
   for (const k of Object.keys(E.acct)) E.acct[k] = realized(k); // replayed positions are sized on the real balance
   const to = new Date(); to.setUTCSeconds(0, 0);
   // daily-trend strategies need 60-120 days of daily bars; Exness serves M1 only, so earlier days come from Yahoo daily (gold = COMEX futures, used for returns/ATR only)
-  for (const s of ['BTCUSD', 'ETHUSD', 'XAUUSD']) { try { const rows = (await yahoo.daily(s, 200)).filter((b) => b.t < Date.now() - (Date.now() % 864e5)); for (const k of DAILY) E.st[s + k].seed(rows); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
+  const dly = DAILY.filter((k) => PAPER.includes(k)); // daily strategies that are currently in paper (none: gold-only paper trading)
+  if (dly.length) for (const s of ['BTCUSD', 'ETHUSD', 'XAUUSD']) { try { const rows = (await yahoo.daily(s, 200)).filter((b) => b.t < Date.now() - (Date.now() % 864e5)); for (const k of dly) E.st[s + k].seed(rows); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
   const merged = [];
   for (const s of Object.keys(SYMBOLS)) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
   merged.sort((x, y) => x[0] - y[0]);
