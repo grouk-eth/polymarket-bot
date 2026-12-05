@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { fork } = require('child_process');
-const { SYMBOLS } = require('./lib/data');
+const { SYMBOLS, day: histDay } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
 const { ALL } = require('./lib/strategies');
 const { Exness } = require('./lib/exness');
@@ -47,6 +47,28 @@ async function connectExness() {
   } catch (e) { X.status = 'error'; X.error = e.message; ex = null; log('error', `Exness: ${e.message}`); }
 }
 
+// ---------- 15-minute candles for the dashboard (Exness live, else Dukascopy history) ----------
+const C15 = {}; const HIST = {};
+function agg15(arr, b, cap = 1500) {
+  const t = b.t - (b.t % 900000); const last = arr[arr.length - 1];
+  const m = { o: (b.bo + b.ao) / 2, h: (b.bh + b.ah) / 2, l: (b.bl + b.al) / 2, c: (b.bc + b.ac) / 2, sp: b.ac - b.bc };
+  if (last && last.t === t) { last.h = Math.max(last.h, m.h); last.l = Math.min(last.l, m.l); last.c = m.c; last.sp = m.sp; }
+  else if (!last || t > last.t) { arr.push({ t, ...m }); if (arr.length > cap) arr.shift(); }
+}
+const addBar = (sym, b) => agg15(C15[sym] || (C15[sym] = []), b);
+async function loadHist() {
+  for (const sym of Object.keys(SYMBOLS)) {
+    if (HIST[sym] && Date.now() - HIST[sym].at < 6 * 3600e3) continue;
+    const out = []; const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+    HIST[sym] = { at: Date.now(), bars: out }; // filled day by day so the chart shows partial history early
+    for (let d = 15; d >= 1; d--) { try { for (const b of await histDay(sym, new Date(today - d * 864e5))) agg15(out, b); } catch {} }
+  }
+}
+function candles(sym) {
+  if (ex && (C15[sym] || []).length > 50) return { src: 'exness', bars: C15[sym] };
+  return { src: 'history', bars: HIST[sym]?.bars || [] };
+}
+
 // ---------- paper engine on live Exness bars ----------
 let E = null; let warm = false; const lastBar = {};
 function newEngine() {
@@ -64,7 +86,7 @@ async function warmup() {
     const merged = [];
     for (const s of Object.keys(SYMBOLS)) { try { for (const c of await ex.candles(X.symbolMap[s], a, b)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
     merged.sort((x, y) => x[0] - y[0]);
-    for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { E.bar(s, c); lastBar[s] = t; }
+    for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
   }
   warm = true; log('paper', 'Warm-up done, paper trading live');
 }
@@ -74,7 +96,7 @@ async function poll() {
   for (const s of Object.keys(SYMBOLS)) {
     try {
       const bars = await ex.candles(X.symbolMap[s], new Date(cur - 10 * 60000), new Date(cur));
-      for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; }
+      for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; }
     } catch (e) { X.error = `${s}: ${e.message}`; }
   }
 }
@@ -137,6 +159,7 @@ function snapshot() {
   const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t })) : [];
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
+    last: Object.fromEntries(Object.keys(SYMBOLS).map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; return [s, b ? { c: b.c, t: b.t, sp: b.sp, chg: (b.c - p.c) / p.c * 100, src: c.src } : null]; })),
     exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
     config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: { running: !!worker, progress: readJSON('backtest-progress.json'), result: readJSON('backtest.json') },
@@ -154,6 +177,7 @@ http.createServer(async (req, res) => {
     res.write(`data: ${JSON.stringify(snapshot())}\n\n`); clients.add(res); req.on('close', () => clients.delete(res)); return;
   }
   if (url.pathname === '/api/state') return send(res, 200, snapshot());
+  if (url.pathname === '/api/candles') { const sym = url.searchParams.get('sym'); if (!SYMBOLS[sym]) return send(res, 400, { error: 'bad sym' }); return send(res, 200, { sym, ...candles(sym) }); }
   if (url.pathname.startsWith('/api/admin/')) {
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
     const tok = String(req.headers['x-admin-token'] || '');
@@ -181,6 +205,7 @@ http.createServer(async (req, res) => {
 
 (async () => {
   await connectExness();
+  if (!ex) loadHist().catch(() => {}); setInterval(() => { if (!ex) loadHist().catch(() => {}); }, 3600e3);
   if (ex) { try { await warmup(); } catch (e) { log('error', `Warm-up failed: ${e.message}`); } }
   setInterval(() => poll().catch(() => {}), 60000);
   setInterval(() => { if (!ex) connectExness().then(() => ex && warmup()).catch(() => {}); }, 300000);

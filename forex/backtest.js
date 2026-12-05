@@ -46,6 +46,9 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
       inSample: metrics(tr.filter((t) => t.t1 < split), START), outSample: metrics(tr.filter((t) => t.t1 >= split), START),
       bySym, byYear, curve: curve.filter((_, i) => i % step === 0 || i === curve.length - 1),
       recent: tr.slice(-30).reverse(),
+      rHist: (() => { const h = new Array(29).fill(0); for (const t of tr) h[Math.max(0, Math.min(28, Math.floor((t.r + 2) * 4)))]++; return h; })(), // R from -2 to +5, 0.25 bins
+      bySide: { buy: metrics(tr.filter((t) => t.side === 'buy'), START), sell: metrics(tr.filter((t) => t.side === 'sell'), START) },
+      avgHoldMin: tr.length ? tr.reduce((a, t) => a + (t.t1 - t.t0), 0) / tr.length / 60000 : null,
     };
   }
   fs.writeFileSync(path.join(DATA, 'backtest.json'), JSON.stringify(res));
