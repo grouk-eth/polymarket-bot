@@ -162,6 +162,8 @@ button.b.pri{color:#06191c}
 .fl-up{animation:flu .9s ease-out}.fl-dn{animation:fld .9s ease-out}
 .ph .r.red{color:var(--ink)}.ph .r.red::before{content:none}
 @media (prefers-reduced-motion:reduce){.ld,.fl-up,.fl-dn{animation:none}}
+
+#pfRows td{padding:6px 10px}#opens td{padding:7px 10px}.pnl{margin:2px 0}
 </style>
 </head>
 <body>
@@ -175,7 +177,7 @@ button.b.pri{color:#06191c}
 </header>
 <div class="tape"><div class="badge">● LIVE FEED</div><div class="run"><div id="tape1"></div></div></div>
 <main>
-  <div class="sec">Trading desk</div>
+  <div class="sec">Market</div>
   <div class="gA">
     <div class="col">
 <section class="pn">
@@ -186,14 +188,6 @@ button.b.pri{color:#06191c}
           <div class="fig" style="height:44px;margin-top:4px"><canvas id="cRsi"></canvas></div>
         </div>
       </section>
-<section class="pn">
-      <div class="ph">Open trades<span class="r" id="opN"></span></div>
-      <div class="scroll" style="max-height:220px"><table><thead><tr><th>Opened (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Now</th><th>SL</th><th>TP</th><th>Float $</th><th>R</th></tr></thead><tbody id="opens"></tbody></table></div>
-    </section>
-<section class="pn">
-      <div class="ph">Closed trades<span class="r" id="trN"></span></div>
-      <div class="scroll" style="max-height:300px"><table><thead><tr><th>Closed (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit</th><th>Exit by</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
-    </section>
 </div>
     <div class="col">
 <section class="pn">
@@ -206,11 +200,6 @@ button.b.pri{color:#06191c}
           <div class="kv"><div><span class="lbl">Open</span><b id="wOpen">0</b></div><div><span class="lbl">Risk / tr</span><b id="wRisk">—</b></div><div><span class="lbl">Balance</span><b id="wBal">—</b></div></div>
         </div>
       </section>
-<section class="pn">
-      <div class="ph">Profit<span class="r" id="pfSrc"></span></div>
-      <div class="kv" id="pfKv" style="margin:8px 12px"></div>
-      <div class="scroll" style="margin:6px 0 10px"><table><thead><tr><th>Strategy</th><th>Closed</th><th>Win</th><th>PF</th><th>Realized</th><th>Floating</th><th>Balance</th></tr></thead><tbody id="pfRows"></tbody></table></div>
-    </section>
 </div>
   </div>
 
@@ -227,6 +216,27 @@ button.b.pri{color:#06191c}
       <div class="orbit" id="orbit"></div>
     </div>
   </section>
+
+  <div class="sec">Trading desk</div>
+  <div class="gA">
+    <div class="col">
+<section class="pn">
+      <div class="ph">Open trades<span class="r" id="opN"></span></div>
+      <div class="scroll" style="max-height:220px"><table><thead><tr><th>Opened (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Now</th><th>SL</th><th>TP</th><th>Float $</th><th>R</th></tr></thead><tbody id="opens"></tbody></table></div>
+    </section>
+<section class="pn">
+      <div class="ph">Closed trades<span class="r" id="trN"></span></div>
+      <div class="scroll" style="max-height:300px"><table><thead><tr><th>Closed (IST)</th><th>Strategy</th><th>Symbol</th><th>Side</th><th>Lots</th><th>Entry</th><th>Exit</th><th>Exit by</th><th>PnL</th><th>R</th></tr></thead><tbody id="trades"></tbody></table></div>
+    </section>
+</div>
+    <div class="col">
+<section class="pn">
+      <div class="ph">Profit<span class="r" id="pfSrc"></span></div>
+      <div class="kv" id="pfKv" style="margin:4px 14px 8px;grid-template-columns:repeat(4,minmax(0,1fr))"></div>
+      <div class="scroll" style="margin:6px 0 10px"><table><thead><tr><th>Strategy</th><th>Closed</th><th>Win</th><th>PF</th><th>Realized</th><th>Floating</th><th>Balance</th></tr></thead><tbody id="pfRows"></tbody></table></div>
+    </section>
+</div>
+  </div>
 
   <div class="sec">Signals</div>
   <div class="g3">
@@ -671,7 +681,7 @@ function tables(d) {
   const day = IST(d.now).slice(0, 10), today = d.paperTrades.filter((t) => IST(t.t1).slice(0, 10) === day).reduce((a, t) => a + t.pnl, 0);
   const best = d.paperTrades.reduce((a, t) => Math.max(a, t.pnl), 0), worst = d.paperTrades.reduce((a, t) => Math.min(a, t.pnl), 0);
   const cl = (v) => (v >= 0 ? 'up' : 'dn'), kv = (l, v, c, fv) => `<div><small class="dim">${l}</small><b class="${c || ''}"${fv != null ? ` data-fk="pf-${l}" data-fv="${fv}"` : ''}>${v}</b></div>`;
-  $('pfKv').innerHTML = kv('REALIZED', money(real, true), cl(real)) + kv('FLOATING', money(flo, true), cl(flo), flo) + kv('TOTAL', money(real + flo, true), cl(real + flo), real + flo) + kv('TODAY (IST)', money(today, true), cl(today)) + kv('BEST TRADE', best ? money(best, true) : '—', 'up') + kv('WORST TRADE', worst ? money(worst, true) : '—', 'dn');
+  $('pfKv').innerHTML = kv('REALIZED', money(real, true), cl(real)) + kv('FLOATING', money(flo, true), cl(flo), flo) + kv('TOTAL', money(real + flo, true), cl(real + flo), real + flo) + kv('TODAY (IST)', money(today, true), cl(today));
   flashAll($('pfKv'));
   $('pfSrc').textContent = `${keys.length} STRATEGIES · $${start.toLocaleString('en-US')} EACH`;
   $('pfRows').innerHTML = keys.map((k) => { const p = PP[k], fl = open.filter((o) => o.strategy === k).reduce((a, o) => a + (o.upnl || 0), 0), rl = p.balance - start; return `<tr><td style="color:var(${SC[k]})">${SN[k]}</td><td>${p.trades || 0}</td><td>${p.trades ? (p.winRate * 100).toFixed(0) + '%' : '—'}</td><td>${p.trades ? num(p.pf) : '—'}</td><td class="${cl(rl)}">${money(rl, true)}</td><td class="${cl(fl)}">${money(fl, true)}</td><td>${money(p.balance + fl)}</td></tr>`; }).join('');
