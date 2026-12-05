@@ -28,8 +28,11 @@ function signHeaders({ apiKey, key, method, path, body = '', idem = '', timestam
 
 class Exness {
   constructor({ apiKey, privateKey, accountId, gateway }) {
+    const clean = (v) => String(v || '').replace(/["'\u201c\u201d\u2018\u2019\s]/g, '');
+    apiKey = clean(apiKey); accountId = clean(accountId); gateway = clean(gateway);
     if (!apiKey || !privateKey || !accountId || !gateway) throw new Error('Exness credentials incomplete');
-    this.apiKey = apiKey; this.key = loadKey(privateKey); this.acc = String(accountId);
+    if (!/^https?:\/\//.test(gateway)) gateway = 'https://' + gateway; // DNS widget may show a bare host
+    this.apiKey = apiKey; this.key = loadKey(String(privateKey).replace(/["\u201c\u201d]/g, '')); this.acc = accountId;
     this.gateway = new URL(gateway).origin; this.base = null;
   }
   async req(method, path, { body, base, write } = {}) {
