@@ -693,7 +693,7 @@ function tables(d) {
   if (!filled) {
     for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) $(k).value = d.config[k];
     $('costs').value = d.config.costs;
-    $('liveBox').innerHTML = Object.keys(d.paper).filter((k) => !['scalp', 'trendfix', 'tsmom60', 'tsmom120'].includes(k)).map((k) => `<label><input type="checkbox" data-live="${k}" ${d.config.live[k] ? 'checked' : ''} ${d.liveAllowed ? '' : 'disabled'}>LIVE · ${SN[k]}</label>`).join('');
+    $('liveBox').innerHTML = Object.keys(d.paper).filter((k) => !['scalp', 'trendfix', 'trend', 'tsmom60', 'tsmom120'].includes(k)).map((k) => `<label><input type="checkbox" data-live="${k}" ${d.config.live[k] ? 'checked' : ''} ${d.liveAllowed ? '' : 'disabled'}>LIVE · ${SN[k]}</label>`).join('');
     filled = true;
   }
 }

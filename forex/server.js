@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
-const { ALL, PAPER, ALLX, BT, DAILY, FIXSET } = require('./lib/strategies');
-const NOLIVE = ['scalp', 'trendfix', ...DAILY]; // experiments are paper/backtest only
+const { ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, FIXSET } = require('./lib/strategies');
+const NOLIVE = ['scalp', 'trendfix', 'trend', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 
@@ -77,7 +77,7 @@ let E = null; let warm = false; let WARM_AT = 0; let GAP = [];
 // positions the history replay would have opened (before the bot ran, or while it was down) are dropped, never shown as trades.
 function keepOpen() { if (!E) return; S.openPos = [...E.open.values()].filter((p) => p.live).map((p) => JSON.parse(JSON.stringify(p))); save(); } const lastBar = {};
 function newEngine() {
-  const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: ex ? 'real' : S.config.costs, strategies: PAPER }); // Exness feed already carries the real bid/ask: add only the Raw Spread commission, no assumed spread on top
+  const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: ex ? 'real' : S.config.costs, strategies: PAPER, only: PAPER_ONLY }); // Exness feed already carries the real bid/ask: add only the Raw Spread commission, no assumed spread on top
   e.onSignal = (sig) => { if (warm) { const p = E && E.open.get(sig.sym + sig.strategy); if (p) { p.live = true; keepOpen(); } log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
   e.onTrade = (tr) => { if (!warm) { if (tr.live && S.lastBarT && tr.t1 > S.lastBarT) GAP.push({ ...tr, gap: true }); return; } // closed while the bot was down: replayed from real bars, kept so a restart cannot hide a loss
     S.paperTrades.unshift(tr); if (S.paperTrades.length > 2000) S.paperTrades.length = 2000; keepOpen(); log('paper', `${tr.strategy} ${tr.sym} ${tr.side} ${tr.why.toUpperCase()} ${tr.pnl >= 0 ? '+' : ''}$${tr.pnl.toFixed(2)}`); if (tr.why === 'time') liveClose(tr); else liveMap.delete(tr.strategy + tr.sym); save(); };

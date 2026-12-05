@@ -78,6 +78,7 @@ class Engine {
   closedBar(sym, tf, a) {
     for (const s of this.o.strategies) {
       const strat = this.st[sym + s]; if (strat.tf !== tf) continue;
+      if (this.o.only && this.o.only[s] && !this.o.only[s].includes(sym)) continue; // strategy restricted to some symbols (paper)
       const sig = strat.onBar(a); const k = sym + s;
       if (!sig) continue;
       const cur = this.open.get(k);
