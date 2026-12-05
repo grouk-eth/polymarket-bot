@@ -10,14 +10,16 @@ const { ALL } = require('./lib/strategies');
 const DATA = path.join(__dirname, 'data');
 const months = Math.max(1, Math.min(60, Number(process.argv[2]) || 24));
 const costs = process.argv[3] === 'raw' ? 'raw' : 'standard';
+const SET = process.argv[4] === 'crypto' ? 'crypto' : 'fx'; // crypto and FX run as separate backtests
+const only = (s) => (SET === 'crypto') === (SYMBOLS[s].src === 'crypto');
 const START = 10000;
-const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json'), JSON.stringify({ ...o, t: Date.now() }));
+const progress = (o) => fs.writeFileSync(path.join(DATA, `backtest-progress-${SET}.json`), JSON.stringify({ ...o, t: Date.now() }));
 
 (async () => {
   fs.mkdirSync(DATA, { recursive: true });
   const to = new Date(); to.setUTCHours(0, 0, 0, 0);
   const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - months);
-  const syms = Object.keys(SYMBOLS).sort((x, y) => (SYMBOLS[x].src === 'crypto' ? 0 : 1) - (SYMBOLS[y].src === 'crypto' ? 0 : 1)); const days = []; // crypto first: it downloads fast
+  const syms = Object.keys(SYMBOLS).filter(only); const days = [];
   for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) days.push(new Date(d));
   // 1) download everything to the disk cache (resumable), 2) replay day by day to keep memory small
   const missing = new Set(); // days Dukascopy kept refusing; retried once more, then left out
@@ -29,7 +31,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
     await new Promise((r) => setTimeout(r, 300000));
     for (const s of syms) for (const d of days) { const k = s + d.toISOString().slice(0, 10); if (missing.has(k)) { try { await day(s, d); missing.delete(k); } catch {} } }
   }
-  const e = new Engine({ balance: START, costs });
+  const e = new Engine({ balance: START, costs, symbols: syms });
   for (const [k, d] of days.entries()) {
     const merged = [];
     for (const s of syms) { if (missing.has(s + d.toISOString().slice(0, 10))) continue; for (const b of await day(s, d)) merged.push([b.t, s, b]); }
@@ -38,7 +40,7 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
     if (k % 20 === 0) progress({ phase: 'simulate', done: k + 1, total: days.length });
   }
   const split = from.getTime() + (to - from) * 0.6; // first 60% = in-sample, last 40% = out-of-sample
-  const res = { generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, missingDays: missing.size, coverage: Object.fromEntries(syms.map((x) => [x, 1 - [...missing].filter((m) => m.startsWith(x)).length / days.length])), strategies: {} };
+  const res = { set: SET, generatedAt: Date.now(), from: from.getTime(), to: to.getTime(), months, costs, start: START, split, missingDays: missing.size, coverage: Object.fromEntries(syms.map((x) => [x, 1 - [...missing].filter((m) => m.startsWith(x)).length / days.length])), strategies: {} };
   for (const s of Object.keys(ALL)) {
     const tr = e.trades.filter((t) => t.strategy === s);
     const bySym = {}, byYear = {};
@@ -56,6 +58,6 @@ const progress = (o) => fs.writeFileSync(path.join(DATA, 'backtest-progress.json
       avgHoldMin: tr.length ? tr.reduce((a, t) => a + (t.t1 - t.t0), 0) / tr.length / 60000 : null,
     };
   }
-  fs.writeFileSync(path.join(DATA, 'backtest.json'), JSON.stringify(res));
+  fs.writeFileSync(path.join(DATA, `backtest-${SET}.json`), JSON.stringify(res));
   progress({ phase: 'done', done: 1, total: 1 });
 })().catch((err) => { progress({ phase: 'error', error: String(err.message || err) }); process.exit(1); });

@@ -152,16 +152,17 @@ async function liveClose(tr) {
 }
 
 // ---------- backtest worker ----------
-let worker = null;
+const workers = {}; // one worker per set: crypto (Binance, fast) and fx (Dukascopy, slow) run side by side
+const SETS = ['crypto', 'fx'];
 function readJSON(f) { try { return JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')); } catch { return null; } }
-function startBacktest(months, costs) {
-  if (worker) return false;
-  worker = fork(path.join(ROOT, 'backtest.js'), [String(months), costs], { stdio: 'ignore' });
-  worker.on('exit', (code) => {
-    worker = null; log('backtest', code === 0 ? 'Backtest finished' : 'Backtest failed, retrying in 30 min (downloads already saved are kept)');
-    if (code !== 0) setTimeout(() => { if (!readJSON('backtest.json')) startBacktest(months, costs); }, 1800000);
+function startBacktest(months, costs, set) {
+  if (workers[set]) return false;
+  const w = workers[set] = fork(path.join(ROOT, 'backtest.js'), [String(months), costs, set], { stdio: 'ignore' });
+  w.on('exit', (code) => {
+    delete workers[set]; log('backtest', code === 0 ? `${set.toUpperCase()} backtest finished` : `${set.toUpperCase()} backtest failed, retrying in 30 min (downloads already saved are kept)`);
+    if (code !== 0) setTimeout(() => { if (!readJSON(`backtest-${set}.json`)) startBacktest(months, costs, set); }, 1800000);
   });
-  log('backtest', `Backtest started: ${months} months, ${costs} costs`); return true;
+  log('backtest', `${set.toUpperCase()} backtest started: ${months} months, ${costs} costs`); return true;
 }
 
 // ---------- API ----------
@@ -174,7 +175,7 @@ function snapshot() {
     last: Object.fromEntries(Object.keys(SYMBOLS).map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; return [s, b ? { c: b.c, t: b.t, sp: b.sp, chg: (b.c - p.c) / p.c * 100, src: c.src } : null]; })),
     feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
     config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
-    backtest: { running: !!worker, progress: readJSON('backtest-progress.json'), result: readJSON('backtest.json') },
+    backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
   };
 }
 const send = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -203,7 +204,7 @@ http.createServer(async (req, res) => {
       c.riskPct = Math.min(c.riskPct, 2); log('admin', 'Settings updated'); save(); return send(res, 200, { ok: true });
     }
     if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
-    if (act === 'backtest') { const ok = startBacktest(Math.max(1, Math.min(60, Number(b.months) || 24)), b.costs === 'raw' ? 'raw' : 'standard'); return send(res, ok ? 200 : 409, ok ? { ok } : { error: 'Backtest already running' }); }
+    if (act === 'backtest') { const sets = SETS.includes(b.set) ? [b.set] : SETS; const m = Math.max(1, Math.min(60, Number(b.months) || 24)), cs = b.costs === 'raw' ? 'raw' : 'standard'; const started = sets.filter((k) => startBacktest(m, cs, k)); return send(res, started.length ? 200 : 409, started.length ? { ok: true, started } : { error: 'Backtest already running' }); }
     if (act === 'reset') { S.paperTrades = []; S.decisions = []; if (X.feed !== 'none') { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; warmup().catch((e) => log('error', e.message)); } log('admin', 'Paper results reset'); save(); return send(res, 200, { ok: true }); }
     return send(res, 404, { error: 'unknown' });
   }
@@ -224,6 +225,6 @@ http.createServer(async (req, res) => {
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);
-  if (!readJSON('backtest.json') && !worker) startBacktest(24, S.config.costs);
+  for (const k of SETS) if (!readJSON(`backtest-${k}.json`) && !workers[k]) startBacktest(24, S.config.costs, k);
 })();
-process.on('SIGTERM', () => { if (worker) worker.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });
+process.on('SIGTERM', () => { for (const w of Object.values(workers)) w.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });
