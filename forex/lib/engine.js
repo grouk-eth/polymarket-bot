@@ -22,7 +22,7 @@ class Engine {
     for (const s of this.o.strategies) { this.acct[s] = this.o.balance; this.curve[s] = []; }
     for (const sym of this.o.symbols) for (const s of this.o.strategies) { this.st[sym + s] = ALLX[s](sym); }
     this.tfs = [...new Set(this.o.strategies.map((s) => ALLX[s]().tf))];
-    this.onTrade = null; this.onSignal = null;
+    this.onTrade = null; this.onSignal = null; this.onReject = null;
   }
   cost(sym) { return COSTS[this.o.costs][sym]; }
   usd(sym, priceDiff, lots, px) { // P&L in USD for a price move
@@ -37,13 +37,13 @@ class Engine {
       const k = sym + s; const p = this.open.get(k); if (!p) continue;
       if (p.pending) { // fill at this bar's open
         const px = p.side === 'buy' ? b.ao + half : b.bo - half;
-        const dist = Math.abs(px - p.sl); if (!(dist > 0) || (p.side === 'buy' ? p.sl >= px || p.tp <= px : p.sl <= px || p.tp >= px)) { this.open.delete(k); continue; }
+        const dist = Math.abs(px - p.sl); if (!(dist > 0) || (p.side === 'buy' ? p.sl >= px || p.tp <= px : p.sl <= px || p.tp >= px)) { this.open.delete(k); if (this.onReject) this.onReject(p, 'bad_levels', b, px); continue; }
         const costPx = 2 * half + (c.comm ? 2 * c.comm / SYMBOLS[sym].contract * (sym.startsWith('USD') ? px : 1) : 0); // round-trip spread + commission in price units
-        if (p.maxCostFrac && costPx > p.maxCostFrac * dist) { this.open.delete(k); continue; } // scalps only when costs are a small part of the stop
+        if (p.maxCostFrac && costPx > p.maxCostFrac * dist) { this.open.delete(k); if (this.onReject) this.onReject(p, 'cost_gate', b, px); continue; } // scalps only when costs are a small part of the stop
         const riskUsd = this.acct[s] * this.o.riskPct / 100 * (p.riskScale || 1);
         const perLot = Math.abs(this.usd(sym, dist, 1, px));
         const lots = Math.floor((riskUsd / perLot) * 100) / 100;
-        if (lots < 0.01) { this.open.delete(k); continue; }
+        if (lots < 0.01) { this.open.delete(k); if (this.onReject) this.onReject(p, 'lots_below_min', b, px); continue; }
         Object.assign(p, { pending: false, entry: px, lots, t: b.t, risk: lots * perLot, fee: c.comm * lots });
         this.acct[s] -= p.fee;
       }
