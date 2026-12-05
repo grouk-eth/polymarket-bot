@@ -72,11 +72,15 @@ function candles(sym) {
 }
 
 // ---------- paper engine on live Exness bars ----------
-let E = null; let warm = false; let WARM_AT = 0; const lastBar = {};
+let E = null; let warm = false; let WARM_AT = 0; let GAP = [];
+// Only positions the bot itself opened while running (live) are shown and counted. They are saved, so a restart gets them back;
+// positions the history replay would have opened (before the bot ran, or while it was down) are dropped, never shown as trades.
+function keepOpen() { if (!E) return; S.openPos = [...E.open.values()].filter((p) => p.live).map((p) => JSON.parse(JSON.stringify(p))); save(); } const lastBar = {};
 function newEngine() {
   const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: S.config.costs });
-  e.onSignal = (sig) => { if (warm) { log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
-  e.onTrade = (tr) => { if (!warm) return; S.paperTrades.unshift(tr); if (S.paperTrades.length > 2000) S.paperTrades.length = 2000; log('paper', `${tr.strategy} ${tr.sym} ${tr.side} ${tr.why.toUpperCase()} ${tr.pnl >= 0 ? '+' : ''}$${tr.pnl.toFixed(2)}`); if (tr.why === 'time') liveClose(tr); else liveMap.delete(tr.strategy + tr.sym); save(); };
+  e.onSignal = (sig) => { if (warm) { const p = E && E.open.get(sig.sym + sig.strategy); if (p) { p.live = true; keepOpen(); } log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
+  e.onTrade = (tr) => { if (!warm) { if (tr.live && S.lastBarT && tr.t1 > S.lastBarT) GAP.push({ ...tr, gap: true }); return; } // closed while the bot was down: replayed from real bars, kept so a restart cannot hide a loss
+    S.paperTrades.unshift(tr); if (S.paperTrades.length > 2000) S.paperTrades.length = 2000; keepOpen(); log('paper', `${tr.strategy} ${tr.sym} ${tr.side} ${tr.why.toUpperCase()} ${tr.pnl >= 0 ? '+' : ''}$${tr.pnl.toFixed(2)}`); if (tr.why === 'time') liveClose(tr); else liveMap.delete(tr.strategy + tr.sym); save(); };
   return e;
 }
 const fmt = (sym, v) => v.toFixed(SYMBOLS[sym].scale === 1e5 ? 5 : 3);
@@ -99,7 +103,7 @@ async function warmBars(s, to) {
 }
 async function warmup() {
   const fn = feedName(); if (fn === 'none') return; X.feed = fn;
-  E = newEngine(); warm = false;
+  E = newEngine(); warm = false; GAP = [];
   // Realized balance = start balance + every closed paper trade ever recorded (state.json). Before this, a restart reset the balance to the
   // start value while the closed-trade list stayed, so REALIZED showed $0 next to a real closed profit.
   const realized = (k) => S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === k).reduce((a, t) => a + t.pnl, 0);
@@ -110,11 +114,15 @@ async function warmup() {
   const merged = [];
   for (const s of Object.keys(SYMBOLS)) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
   merged.sort((x, y) => x[0] - y[0]);
-  for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
+  let restored = false; const restore = () => { restored = true; E.open.clear(); for (const p of S.openPos || []) E.open.set(p.sym + p.strategy, p); };
+  for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { if (!restored && S.lastBarT && t > S.lastBarT) restore(); E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
+  if (!restored) restore();
+  for (const [k, p] of [...E.open]) if (!p.live) E.open.delete(k); // nothing the bot did not place itself
   E.trades = []; // trades closed while replaying history are not real results
   for (const k of Object.keys(E.acct)) { E.acct[k] = realized(k); E.curve[k] = []; }
   for (const p of E.open.values()) if (!p.pending && p.fee) E.acct[p.strategy] -= p.fee; // entry fee of a position still open (matches how close() books it)
-  WARM_AT = Date.now(); warm = true; log('paper', `Warm-up done, paper trading on ${fn === 'yahoo' ? 'Binance (crypto) and Yahoo (FX, gold futures) prices' : 'Exness prices'}`);
+  if (GAP.length) { for (const tr of GAP) S.paperTrades.push(tr); S.paperTrades.sort((a, b) => b.t1 - a.t1); log('paper', `${GAP.length} trade(s) closed while the bot was restarting were recovered from the Exness bars (tagged GAP): ${GAP.map((t) => t.strategy + ' ' + t.sym + ' ' + (t.pnl >= 0 ? '+' : '') + '$' + t.pnl.toFixed(2)).join(', ')}`); GAP = []; save(); }
+  keepOpen(); WARM_AT = Date.now(); warm = true; log('paper', `Warm-up done, paper trading on ${fn === 'yahoo' ? 'Binance (crypto) and Yahoo (FX, gold futures) prices' : 'Exness prices'}`);
 }
 async function poll() {
   if (!warm || feedName() !== X.feed) return;
@@ -122,7 +130,7 @@ async function poll() {
   for (const s of Object.keys(SYMBOLS)) {
     try {
       const bars = await feedCandles(s, new Date(cur - 10 * 60000), new Date(cur));
-      for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; }
+      for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; if (c.t > (S.lastBarT || 0)) { S.lastBarT = c.t; save(); } }
     } catch (e) { X.error = `${s}: ${e.message}`; }
   }
 }
@@ -207,7 +215,7 @@ function startBacktest(months, costs, set) {
 function snapshot() {
   const paper = {};
   for (const s of Object.keys(ALL)) paper[s] = { name: ALL[s]().name, balance: E && warm ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
-  const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: p.t < WARM_AT, risk: p.risk, ...(() => { const q = X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
+  const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, ...(() => { const q = X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
     last: Object.fromEntries(Object.keys(SYMBOLS).map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const l0 = FEED_ON() && LIVE[s]; const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),

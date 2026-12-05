@@ -90,7 +90,7 @@ class Engine {
     const exitFee = this.cost(sym).comm * p.lots;
     const gross = this.usd(sym, p.side === 'buy' ? exit - p.entry : p.entry - exit, p.lots, exit);
     const pnl = gross - p.fee - exitFee; this.acct[s] += gross - exitFee; this.open.delete(k);
-    const tr = { strategy: s, sym, side: p.side, entry: p.entry, exit, sl: p.sl, tp: p.tp, lots: p.lots, t0: p.t, t1: t, why, pnl, r: pnl / p.risk, bal: this.acct[s] };
+    const tr = { strategy: s, sym, side: p.side, entry: p.entry, exit, sl: p.sl, tp: p.tp, lots: p.lots, t0: p.t, t1: t, why, live: !!p.live, pnl, r: pnl / p.risk, bal: this.acct[s] };
     this.trades.push(tr); this.curve[s].push([t, this.acct[s]]);
     if (this.onTrade) this.onTrade(tr);
     return tr;

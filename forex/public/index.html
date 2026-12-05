@@ -675,7 +675,7 @@ function tables(d) {
   }).join('') : `<tr><td colspan="11" class="empty">${d.feed === 'none' ? 'No live price feed' : d.warm ? 'No open trades' : 'Warming up'}</td></tr>`;
   flashAll($('opens'));
   $('trN').textContent = `${d.paperTrades.length} CLOSED`;
-  $('trades').innerHTML = d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('')
+  $('trades').innerHTML = d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}${t.gap ? ' <span class="tag t-gold" title="Closed while the bot was restarting; recovered from the Exness bars">GAP</span>' : ''}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('')
     : `<tr><td colspan="10" class="empty">${d.warm ? 'No closed trades yet' : 'Warming up'}</td></tr>`;
   const PP = d.paper, start = d.config.paperBalance, keys = Object.keys(PP);
   const real = keys.reduce((a, k) => a + (PP[k].balance - start), 0), flo = open.reduce((a, o) => a + (o.upnl || 0), 0);
