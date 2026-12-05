@@ -10,6 +10,7 @@ const { SYMBOLS, day: histDay } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
 const { ALL } = require('./lib/strategies');
 const { Exness } = require('./lib/exness');
+const yahoo = require('./lib/yahoo');
 
 const ROOT = __dirname;
 const DATA = path.join(ROOT, 'data');
@@ -33,7 +34,7 @@ let ADMIN = process.env.ADMIN_TOKEN;
 if (!ADMIN) { const f = path.join(DATA, 'admin-token'); try { ADMIN = fs.readFileSync(f, 'utf8').trim(); } catch { ADMIN = crypto.randomBytes(12).toString('hex'); fs.writeFileSync(f, ADMIN, { mode: 0o600 }); } }
 
 // ---------- Exness connection ----------
-const X = { status: 'no key', error: null, account: null, symbolMap: {}, prices: {}, conditions: {}, dayStartEquity: null, day: null };
+const X = { feed: 'none', status: 'no key', error: null, account: null, symbolMap: {}, prices: {}, conditions: {}, dayStartEquity: null, day: null };
 let ex = null;
 async function connectExness() {
   if (!process.env.EXN_API_KEY) { X.status = 'no key'; return; }
@@ -65,7 +66,7 @@ async function loadHist() {
   }
 }
 function candles(sym) {
-  if (ex && (C15[sym] || []).length > 50) return { src: 'exness', bars: C15[sym] };
+  if ((C15[sym] || []).length > 50) return { src: X.feed, bars: C15[sym] };
   return { src: 'history', bars: HIST[sym]?.bars || [] };
 }
 
@@ -78,24 +79,32 @@ function newEngine() {
   return e;
 }
 const fmt = (sym, v) => v.toFixed(SYMBOLS[sym].scale === 1e5 ? 5 : 3);
+// One price source for paper trading: Exness when connected, else Yahoo (see lib/yahoo.js).
+const FEED_OFF = process.env.PRICE_FEED === 'off';
+const feedName = () => (ex ? 'exness' : FEED_OFF ? 'none' : 'yahoo');
+const feedCandles = (s, a, b) => (ex ? ex.candles(X.symbolMap[s], a, b) : yahoo.candles(s, a, b));
 async function warmup() {
+  const fn = feedName(); if (fn === 'none') return; X.feed = fn;
   E = newEngine(); warm = false;
   const to = new Date(); to.setUTCSeconds(0, 0);
-  for (let d = 14; d >= 1; d--) {
-    const a = new Date(to - d * 864e5), b = new Date(to - (d - 1) * 864e5);
+  const span = fn === 'yahoo' ? 6 : 14; // Yahoo only serves about a week of 1-minute bars
+  const step = fn === 'yahoo' ? span : 1; // Yahoo: one request for the whole week
+  for (let d = span; d >= 1; d -= step) {
+    const a = new Date(to - d * 864e5), b = new Date(to - (d - step) * 864e5);
     const merged = [];
-    for (const s of Object.keys(SYMBOLS)) { try { for (const c of await ex.candles(X.symbolMap[s], a, b)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
+    for (const s of Object.keys(SYMBOLS)) { try { for (const c of await feedCandles(s, a, b)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
     merged.sort((x, y) => x[0] - y[0]);
     for (const [t, s, c] of merged) if (t < to - 60000 && t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = t; X.prices[s] = { bid: c.bc, ask: c.ac, t }; }
   }
-  warm = true; log('paper', 'Warm-up done, paper trading live');
+  for (const k of Object.keys(E.acct)) { E.acct[k] = S.config.paperBalance; E.curve[k] = []; } E.trades = []; // warm-up trades are not real results
+  warm = true; log('paper', `Warm-up done, paper trading on ${fn === 'yahoo' ? 'Yahoo prices (mid + assumed spread, gold = futures)' : 'Exness prices'}`);
 }
 async function poll() {
-  if (!ex || !warm) return;
+  if (!warm || feedName() !== X.feed) return;
   const now = Date.now(); const cur = now - (now % 60000);
   for (const s of Object.keys(SYMBOLS)) {
     try {
-      const bars = await ex.candles(X.symbolMap[s], new Date(cur - 10 * 60000), new Date(cur));
+      const bars = await feedCandles(s, new Date(cur - 10 * 60000), new Date(cur));
       for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; }
     } catch (e) { X.error = `${s}: ${e.message}`; }
   }
@@ -163,7 +172,7 @@ function snapshot() {
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
     last: Object.fromEntries(Object.keys(SYMBOLS).map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; return [s, b ? { c: b.c, t: b.t, sp: b.sp, chg: (b.c - p.c) / p.c * 100, src: c.src } : null]; })),
-    exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
+    feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
     config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: { running: !!worker, progress: readJSON('backtest-progress.json'), result: readJSON('backtest.json') },
   };
@@ -195,7 +204,7 @@ http.createServer(async (req, res) => {
     }
     if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
     if (act === 'backtest') { const ok = startBacktest(Math.max(1, Math.min(60, Number(b.months) || 24)), b.costs === 'raw' ? 'raw' : 'standard'); return send(res, ok ? 200 : 409, ok ? { ok } : { error: 'Backtest already running' }); }
-    if (act === 'reset') { S.paperTrades = []; S.decisions = []; if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); warmup().catch((e) => log('error', e.message)); } log('admin', 'Paper results reset'); save(); return send(res, 200, { ok: true }); }
+    if (act === 'reset') { S.paperTrades = []; S.decisions = []; if (X.feed !== 'none') { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; warmup().catch((e) => log('error', e.message)); } log('admin', 'Paper results reset'); save(); return send(res, 200, { ok: true }); }
     return send(res, 404, { error: 'unknown' });
   }
   const fp = path.join(ROOT, 'public', url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).replace(/^([/\\]*\.\.)+/, ''));
@@ -208,10 +217,13 @@ http.createServer(async (req, res) => {
 
 (async () => {
   await connectExness();
-  if (!ex) loadHist().catch(() => {}); setInterval(() => { if (!ex) loadHist().catch(() => {}); }, 3600e3);
-  if (ex) { try { await warmup(); } catch (e) { log('error', `Warm-up failed: ${e.message}`); } }
+  if (feedName() === 'none') { loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
+  try { await warmup(); } catch (e) { log('error', `Warm-up failed: ${e.message}`); }
+  if (!(C15.EURUSD || []).length) { log('error', 'No live prices yet, charts use Dukascopy history'); loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
   setInterval(() => poll().catch(() => {}), 60000);
-  setInterval(() => { if (!ex) connectExness().then(() => ex && warmup()).catch(() => {}); }, 300000);
+  setInterval(() => { // key added later: switch from Yahoo to Exness prices
+    if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
+  }, 300000);
   if (!readJSON('backtest.json') && !worker) startBacktest(24, S.config.costs);
 })();
 process.on('SIGTERM', () => { if (worker) worker.kill(); fs.writeFileSync(STATE_FILE, JSON.stringify(S)); process.exit(0); });

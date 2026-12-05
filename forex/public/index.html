@@ -298,8 +298,9 @@ function header(d) {
   const armed = d.liveAllowed && !d.config.killed && Object.values(d.config.live).some(Boolean);
   $('hstats').innerHTML = SYMS.map((s) => { const l = d.last[s]; return `<div class="hs"><small>${s}${l && l.src === 'history' ? ' <span class="tag t-dim">D-1</span>' : ''}</small><b>${l ? px(s, l.c) : '—'}</b></div>`; }).join('')
     + `<div class="hs"><small>MODE</small><b class="${armed ? 'dn' : 'gold'}">${armed ? 'LIVE' : 'PAPER'}</b></div>`;
-  const st = d.exness.status; $('exTag').className = 'tag ' + (st === 'connected' ? 't-up' : st === 'no key' ? 't-dim' : 't-dn');
-  $('exTag').textContent = st === 'connected' ? 'EXNESS ' + (d.exness.account?.id || '') : st === 'no key' ? 'EXNESS · NO KEY' : 'EXNESS · ERROR';
+  const st = d.exness.status;
+  $('exTag').className = 'tag ' + (st === 'connected' ? 't-up' : d.feed === 'yahoo' ? 't-cy' : st === 'error' ? 't-dn' : 't-dim');
+  $('exTag').textContent = st === 'connected' ? 'EXNESS ' + (d.exness.account?.id || '') : d.feed === 'yahoo' ? 'FEED · YAHOO' : st === 'error' ? 'EXNESS · ERROR' : 'NO LIVE FEED';
   $('mode').className = 'tag ' + (armed ? 't-dn' : 't-gold'); $('mode').textContent = armed ? 'LIVE ORDERS' : 'PAPER';
   const t1 = d.decisions.slice(0, 16).map((x) => `<span>${hhmm(x.t)} <em>${esc(x.type.toUpperCase())}</em> ${esc(x.msg)}</span>`).join('');
   if ($('tape1').dataset.k !== t1) { $('tape1').innerHTML = t1 || '<span>—</span>'; $('tape1').dataset.k = t1; }
@@ -319,7 +320,7 @@ function wallet(d) {
   $('wAvg').innerHTML = `${pnl >= 0 ? '▲' : '▼'} Avg trade <span style="color:var(--ink)">${trades ? money(pnl / trades, true) : '—'}</span>`;
   $('wTr').textContent = trades; $('wWin').textContent = n ? (wins / n * 100).toFixed(1) + '%' : '—'; $('wPf').textContent = gl ? num(gp / gl) : '—';
   $('wOpen').textContent = d.open.length; $('wRisk').textContent = d.config.riskPct + '%'; $('wBal').textContent = '$' + Math.round(start * P.length + pnl).toLocaleString('en-US');
-  $('wSrc').textContent = d.exness.status === 'connected' ? (d.warm ? 'LIVE PRICES' : 'WARMING UP') : 'NO API KEY';
+  $('wSrc').textContent = d.feed === 'none' ? 'NO LIVE FEED' : d.warm ? (d.feed === 'yahoo' ? 'YAHOO PRICES' : 'EXNESS PRICES') : 'WARMING UP';
   let bins = null, src = '';
   if (T.length >= 20) { bins = new Array(29).fill(0); for (const t of T) bins[Math.max(0, Math.min(28, Math.floor((t.r + 2) * 4)))]++; src = 'PAPER'; }
   else if (d.backtest.result) { bins = new Array(29).fill(0); for (const s of Object.values(d.backtest.result.strategies)) (s.rHist || []).forEach((v, i) => (bins[i] += v)); src = 'BACKTEST'; if (!bins.some(Boolean)) bins = null; }
@@ -362,7 +363,7 @@ function drawSpot() {
   g2.fillStyle = cv('--dim'); g2.font = '600 9px JetBrains Mono'; g2.fillText('RSI 14', W2 - pad.r + 6, 12); g2.fillStyle = cv('--vio'); g2.font = '700 11px JetBrains Mono'; g2.fillText(rs[rs.length - 1].toFixed(1), W2 - pad.r + 6, 28);
   const c0 = IND.c[Math.max(0, IND.c.length - 97)], chg = (L.c - c0) / c0 * 100;
   $('spPx').textContent = px(SYM, L.c); $('spChg').textContent = pct(chg, 2) + ' 24H'; $('spChg').className = chg >= 0 ? 'up' : 'dn';
-  $('spSrc').textContent = (CB.src === 'exness' ? 'EXNESS · LIVE' : 'DUKASCOPY · D-1') + ' · ' + md(L.t);
+  $('spSrc').textContent = ({ exness: 'EXNESS · LIVE', yahoo: SYM === 'XAUUSD' ? 'YAHOO · GOLD FUTURES' : 'YAHOO · LIVE' }[CB.src] || 'DUKASCOPY · D-1') + ' · ' + md(L.t);
 }
 function drawLadder() {
   $('lvSym').textContent = SYM;
@@ -544,7 +545,7 @@ function decision(d) {
 function tables(d) {
   $('trN').textContent = `${d.paperTrades.length} SHOWN`;
   $('trades').innerHTML = d.paperTrades.length ? d.paperTrades.map((t) => `<tr><td>${md(t.t1)}</td><td style="color:var(${SC[t.strategy]})">${SN[t.strategy]}</td><td>${t.sym}</td><td><span class="tag ${t.side === 'buy' ? 't-up' : 't-dn'}">${t.side.toUpperCase()}</span></td><td>${t.lots.toFixed(2)}</td><td>${px(t.sym, t.entry)}</td><td>${px(t.sym, t.exit)}</td><td>${t.why.toUpperCase()}</td><td class="${t.pnl >= 0 ? 'up' : 'dn'}">${money(t.pnl, true)}</td><td>${t.r.toFixed(2)}</td></tr>`).join('')
-    : `<tr><td colspan="10" class="empty">${d.exness.status === 'connected' ? (d.warm ? 'No paper trades yet' : 'Warming up') : 'Exness API key not set'}</td></tr>`;
+    : `<tr><td colspan="10" class="empty">${d.feed === 'none' ? 'No live price feed' : d.warm ? 'No paper trades yet' : 'Warming up'}</td></tr>`;
   const lg = d.decisions.slice(0, 120).map((x) => `<div class="l-${esc(x.type)}"><span class="dim">${hhmm(x.t)}</span><span>${esc(x.type.toUpperCase())}</span><span>${esc(x.msg)}</span></div>`).join('') || '<div class="empty" style="display:block">—</div>';
   if ($('log').dataset.k !== lg) { $('log').innerHTML = lg; $('log').dataset.k = lg; }
   $('killBtn').textContent = d.config.killed ? 'Allow live' : 'Stop live';

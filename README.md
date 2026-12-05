@@ -16,7 +16,7 @@ Costs: spread taken from the bid/ask history plus an extra Exness spread (Standa
 
 **Backtest.** Downloads 1-minute bid/ask history from Dukascopy into `forex/data/cache/` (resumable), then replays it. A strategy is marked **Pass** only if it has 30+ trades, profit factor above 1.1, t-stat above 2, and is profitable in both the first 60% and the last 40% of the period. The first run (24 months) starts automatically and can take hours on a small VPS because the download is rate-limited.
 
-**Live paper.** Needs an Exness Trader API key. Every minute it pulls the latest candles from Exness and runs the same engine.
+**Live paper.** Runs the same engine on live 1-minute prices once a minute. Without an Exness key it uses Yahoo Finance (mid price plus an assumed spread; gold is the COMEX futures contract, not spot). With an Exness key it switches to Exness prices automatically. The Exness Trader API needs an "Exness platform" trading account; MT4/MT5 accounts do not appear to qualify. Set `PRICE_FEED=off` to disable the Yahoo feed.
 
 **Live orders.** Off unless the server has `LIVE_TRADING=1` **and** a strategy's live toggle is switched on in Admin. Orders go out with SL and TP attached. Size is capped by "Live max lots", and new orders stop once the day's equity loss reaches "Live daily loss limit".
 
