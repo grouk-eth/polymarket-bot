@@ -113,7 +113,7 @@ button.b.pri{background:var(--cy);border-color:var(--cy);color:#001718}button.b.
   <span class="tag t-gold" id="mode">PAPER</span>
   <span class="tag t-dim" id="exTag">EXNESS</span>
   <div class="hstats" id="hstats"></div>
-  <div class="clock" id="clock">--:--:-- UTC</div>
+  <div class="clock" id="clock">--:--:-- IST</div>
 </header>
 <div class="tape"><div class="badge">● LIVE FEED</div><div class="run"><div id="tape1"></div></div></div>
 <main>
@@ -251,8 +251,9 @@ const px = (s, v) => v == null || !isFinite(v) ? '—' : Number(v).toFixed(DEC[s
 const money = (v, sign) => v == null ? '—' : (sign && v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (v, d = 1) => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + v.toFixed(d) + '%';
 const num = (v, d = 2) => v == null || !isFinite(v) ? '—' : Number(v).toFixed(d);
-const hhmm = (t) => new Date(t).toISOString().slice(11, 16);
-const md = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ');
+const IST = (t) => new Date(t + 19800000).toISOString(); // all displayed times are IST (UTC+5:30)
+const hhmm = (t) => IST(t).slice(11, 16);
+const md = (t) => IST(t).slice(5, 16).replace('T', ' ');
 const livePx = () => (D && D.last && D.last[SYM] && D.last[SYM].live ? D.last[SYM].c : null);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let D = null, CB = null, IND = null, filled = false, token = '';
@@ -297,7 +298,7 @@ function calc() {
 
 // ---------- header + tapes ----------
 function header(d) {
-  $('clock').textContent = new Date(d.now).toISOString().slice(11, 19) + ' UTC';
+  $('clock').textContent = IST(d.now).slice(11, 19) + ' IST';
   const armed = d.liveAllowed && !d.config.killed && Object.values(d.config.live).some(Boolean);
   $('hstats').innerHTML = SYMS.map((s) => { const l = d.last[s]; const fresh = l && l.live && l.lt && d.now - l.lt < 30000; return `<div class="hs"><small>${s}${fresh ? ' <span class="up" style="font-size:8px">●</span>' : ''}${l && l.src === 'history' ? ' <span class="tag t-dim">D-1</span>' : ''}</small><b>${l ? px(s, l.c) : '—'}</b></div>`; }).join('')
     + `<div class="hs"><small>MODE</small><b class="${armed ? 'dn' : 'gold'}">${armed ? 'LIVE' : 'PAPER'}</b></div>`;
@@ -529,7 +530,7 @@ function orbit(d) {
 
 // ---------- signal decision ----------
 function decision(d) {
-  $('sdSym').textContent = SYM; const now = new Date(d.now); const hr = now.getUTCHours() + now.getUTCMinutes() / 60; $('sdTime').textContent = `${now.toISOString().slice(11, 16)} UTC`;
+  $('sdSym').textContent = SYM; const now = new Date(d.now); const hr = now.getUTCHours() + now.getUTCMinutes() / 60; $('sdTime').textContent = `${IST(d.now).slice(11, 16)} IST`;
   if (!IND) { $('stack').innerHTML = '<div class="empty">—</div>'; $('state').innerHTML = ''; return; }
   const L = IND.c[IND.c.length - 1], h = IND.h1.length - 1, ch = IND.chan[h], ha = IND.hatr[h];
   const tr = IND.trendS[h], rsi = IND.rsi[IND.rsi.length - 1], pb = IND.pb[IND.pb.length - 1];
@@ -541,10 +542,10 @@ function decision(d) {
     ['TRD', 'EMA FILTER', `<span class="${longF ? 'up' : 'dn'}">${longF ? 'LONG ONLY' : 'SHORT ONLY'}</span>`, m(Math.abs(tr), 0, 3, longF ? '--up' : '--dn'), '--blue2'],
     ['TRD', 'TO 20H BREAK', trig == null ? '—' : (trig <= 0 ? '<span class="up">BROKEN</span>' : trig.toFixed(2) + ' ATR'), m(trig == null ? 0 : Math.max(0, 3 - trig), 0, 3, '--blue2'), '--blue2'],
     ['LDN', 'ASIA RANGE / AVG', wr == null ? '—' : wr.toFixed(2) + '×', m(wr || 0, 0, 2, wr != null && wr >= .3 && wr <= 1.5 ? '--gold' : '--dn', [.3, 1.5]), '--gold'],
-    ['LDN', 'WINDOW 07–10', lon ? '<span class="up">OPEN</span>' : hr < 7 ? 'BUILDING' : 'CLOSED', m(Math.min(hr, 10), 0, 10, lon ? '--up' : '--gold', [7]), '--gold'],
+    ['LDN', 'WINDOW 12:30–15:30 IST', lon ? '<span class="up">OPEN</span>' : hr < 7 ? 'BUILDING' : 'CLOSED', m(Math.min(hr, 10), 0, 10, lon ? '--up' : '--gold', [7]), '--gold'],
     ['MRV', 'RSI 14', rsi.toFixed(1), m(rsi, 0, 100, rsi < 30 || rsi > 70 ? '--up' : '--cy', [30, 70]), '--up'],
     ['MRV', 'BOLL %B', pb.toFixed(0) + '%', m(pb, -20, 120, pb < 0 || pb > 100 ? '--up' : '--cy', [0, 100]), '--up'],
-    ['MRV', 'SESSION 21–06', night ? '<span class="up">OPEN</span>' : 'CLOSED', m(night ? 1 : 0, 0, 1, night ? '--up' : '--dim2'), '--up'],
+    ['MRV', 'SESSION 02:30–11:30 IST', night ? '<span class="up">OPEN</span>' : 'CLOSED', m(night ? 1 : 0, 0, 1, night ? '--up' : '--dim2'), '--up'],
   ];
   $('stack').innerHTML = rows.map(([k, n, v, bar, c]) => `<div class="r"><span class="k" style="color:var(${c})">${k}</span><span class="dim">${n}</span><span style="text-align:right">${v}</span>${bar}</div>`).join('');
   const inPos = (s) => d.open.find((p) => p.strategy === s && p.sym === SYM);
