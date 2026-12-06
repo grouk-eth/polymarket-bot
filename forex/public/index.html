@@ -145,6 +145,9 @@ th{background:#141b29;font-family:var(--h)}tr:hover td{background:#171f2e}
 .prog i{background:var(--cy);box-shadow:0 0 10px var(--cy)}
 .l-signal{color:var(--cy)}
 [hidden]{display:none!important}
+.scs{display:grid;gap:7px}.sc{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:9px;align-items:center;border:1.5px solid var(--cy);border-radius:10px;background:linear-gradient(180deg,#171d2b,#0e131c);padding:8px 10px;box-shadow:0 0 18px #ffd21f12}
+.sc .n{font:700 20px var(--h)}.sc b{display:block;font:700 13px var(--h);letter-spacing:.06em;color:#fff}.sc small{display:block;font:600 10px var(--f);color:var(--dim);letter-spacing:.06em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sc .tr{font:700 10px var(--f);color:var(--dim)}
+.sphere{min-height:560px}
 </style>
 </head>
 <body>
@@ -611,7 +614,15 @@ function drawInputs() {
     $('iv' + i).textContent = f(a[a.length - 1]); });
 }
 const bias = () => (IND ? Math.max(-1, Math.min(1, (IND.rsi[IND.rsi.length - 1] - 50) / 40)) : 0);
-const PTS = []; { const N = 2600; let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), ph = i * 2.399963; PTS.push([Math.cos(ph) * r, y, Math.sin(ph) * r, rnd()]); } }
+const PTS = []; { const N = 3400; let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), ph = i * 2.399963; PTS.push([Math.cos(ph) * r, y, Math.sin(ph) * r, rnd()]); } }
+// lattice of linked hub nodes + a faceted core (decoration only; the numbered markers below show real strategy state)
+const HUB = PTS.filter((_, i) => i % 14 === 0).slice(0, 240); const LINKS = [];
+{ const seen = new Set(); HUB.forEach((q, i) => { const near = HUB.map((r, j) => [j, (q[0] - r[0]) ** 2 + (q[1] - r[1]) ** 2 + (q[2] - r[2]) ** 2]).filter(([j]) => j !== i).sort((a, b) => a[1] - b[1]).slice(0, 3);
+  for (const [j] of near) { const k = i < j ? i + '-' + j : j + '-' + i; if (!seen.has(k)) { seen.add(k); LINKS.push([i, j]); } } }); }
+const ICO = (() => { const t = (1 + Math.sqrt(5)) / 2; const v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(([x, y, z]) => { const n = Math.hypot(x, y, z); return [x / n, y / n, z / n]; });
+  const e = []; for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) if (Math.hypot(v[i][0] - v[j][0], v[i][1] - v[j][1], v[i][2] - v[j][2]) < 1.1) e.push([i, j]); return { v, e }; })();
+const STRATS = ['trend', 'trend30', 'trend15', 'trend5']; // gold strategies shown as numbered markers 01-04
+const ANCH = [[0.2, .45], [1.8, -.15], [3.3, .3], [4.9, -.5]]; // lon, lat of each marker on the sphere
 let sphereGeom = { cx: 0, cy: 0, R: 0 };
 function drawSphere(t) {
   const [g, W, H] = fit($('cSphere')); const cx = W / 2, cy = H / 2, R = Math.min(W * .42, H * .44); sphereGeom = { cx, cy, R };
@@ -625,13 +636,27 @@ function drawSphere(t) {
     if ((b >= 0 ? y > 1 - b * 1.2 : y < -1 - b * 1.2) && k > .3) col = hot;
     g.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${al.toFixed(2)})`; const s = k > .94 ? 2.8 : k > .6 ? 1.6 : 1.2; g.fillRect(cx + x1 * R - s / 2, cy - y2 * R - s / 2, s, s);
   }
+  const rot = (x, y, z) => { const x1 = x * ca + z * sa, z1 = -x * sa + z * ca; return [x1, y * ct - z1 * st, y * st + z1 * ct]; };
+  const H2 = HUB.map(([x, y, z]) => rot(x, y, z)); g.lineWidth = 1;
+  for (const [i, j] of LINKS) { const A = H2[i], B = H2[j], dz = (A[2] + B[2]) / 2; g.strokeStyle = `rgba(255,205,50,${(.05 + .3 * (dz + 1) / 2).toFixed(3)})`; g.beginPath(); g.moveTo(cx + A[0] * R, cy - A[1] * R); g.lineTo(cx + B[0] * R, cy - B[1] * R); g.stroke(); }
+  for (const A of H2) { const al = .25 + .75 * (A[2] + 1) / 2; g.fillStyle = `rgba(255,225,110,${al.toFixed(2)})`; g.beginPath(); g.arc(cx + A[0] * R, cy - A[1] * R, 1.9, 0, 7); g.fill(); }
+  const core = g.createRadialGradient(cx, cy, 0, cx, cy, R * .34); core.addColorStop(0, 'rgba(255,240,170,.85)'); core.addColorStop(.35, 'rgba(255,200,40,.35)'); core.addColorStop(1, 'rgba(255,180,0,0)'); g.fillStyle = core; g.beginPath(); g.arc(cx, cy, R * .34, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(255,230,130,.55)'; const IV = ICO.v.map(([x, y, z]) => rot(x * .27, y * .27, z * .27)); for (const [i, j] of ICO.e) { g.beginPath(); g.moveTo(cx + IV[i][0] * R, cy - IV[i][1] * R); g.lineTo(cx + IV[j][0] * R, cy - IV[j][1] * R); g.stroke(); }
   g.globalCompositeOperation = 'source-over';
+  g.strokeStyle = '#ffd21f2e'; g.lineWidth = 1;
+  for (const [rx, ry, rr] of [[1.25, .35, 1.12], [.5, 1.1, 1.2]]) { g.beginPath(); for (let j = 0; j <= 90; j++) { const th = j / 90 * Math.PI * 2 + a * 1.5; let x = Math.cos(th) * rr, y = Math.sin(th) * rr * .0, z = Math.sin(th) * rr; const y1 = y * Math.cos(rx) - z * Math.sin(rx), z1 = y * Math.sin(rx) + z * Math.cos(rx); const x2 = x * Math.cos(ry) + z1 * Math.sin(ry), z2 = -x * Math.sin(ry) + z1 * Math.cos(ry); if (j) g.lineTo(cx + x2 * R, cy - y1 * R); else g.moveTo(cx + x2 * R, cy - y1 * R); } g.stroke(); }
   g.strokeStyle = '#b8b8b830'; g.lineWidth = 1;
   for (let m = 0; m < 6; m++) { const ang = a + m * Math.PI / 6; g.beginPath(); for (let j = 0; j <= 60; j++) { const th = j / 60 * Math.PI * 2; const x = Math.cos(th) * Math.cos(ang), z = Math.cos(th) * Math.sin(ang), y = Math.sin(th); const y2 = y * ct - z * st; if (j) g.lineTo(cx + x * R, cy - y2 * R); else g.moveTo(cx + x * R, cy - y2 * R); } g.stroke(); }
   const my = cy - b * R * .92, mc = b >= 0 ? cv('--up') : cv('--dn'); g.save(); g.shadowColor = mc; g.shadowBlur = 14; g.fillStyle = mc; g.beginPath(); g.arc(cx, my, 5, 0, 7); g.fill(); g.restore();
   g.strokeStyle = cv('--ink'); g.beginPath(); g.moveTo(cx + 7, my); g.lineTo(cx + 28, my); g.stroke();
   g.fillStyle = cv('--ink'); g.font = '700 11px JetBrains Mono'; g.fillText(IND ? `${SYM} · RSI ${IND.rsi[IND.rsi.length - 1].toFixed(1)}` : SYM, cx + 32, my + 4);
   g.fillStyle = cv('--dim'); g.font = '600 9px JetBrains Mono'; for (const v of [.75, .5, .25, -.25, -.5, -.75]) g.fillText((50 + v * 40).toFixed(0), cx - 18, cy - v * R * .92 + 3);
+  // numbered strategy markers 01-04: ring colour = real state (yellow waiting, green long, red short)
+  const ops = (typeof D !== 'undefined' && D && D.open) || [];
+  STRATS.forEach((k, i) => { const [lon, lat] = ANCH[i], [x, y, z] = rot(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)); const X = cx + x * R, Y = cy - y * R, front = z > -.25;
+    const o = ops.find((q) => q.strategy === k && !q.replay); const col = o ? (o.side === 'buy' ? cv('--up') : cv('--dn')) : cv('--cy'); g.save(); g.globalAlpha = front ? 1 : .28;
+    g.shadowColor = col; g.shadowBlur = o ? 22 : 12; g.strokeStyle = col; g.lineWidth = 2; g.fillStyle = '#0b0f16'; g.beginPath(); g.arc(X, Y, 14, 0, 7); g.fill(); g.stroke(); g.shadowBlur = 0;
+    g.fillStyle = col; g.font = '700 12px Chakra Petch, JetBrains Mono'; g.textAlign = 'center'; g.fillText('0' + (i + 1), X, Y + 4); g.restore(); });
 }
 function wires() {
   const svg = $('wires'); if (getComputedStyle(svg).display === 'none') return;
@@ -648,13 +673,14 @@ function loop(t) { if (!document.hidden) drawSphere(t); if (!reduced) requestAni
 function orbit(d) {
   let evs = [], src = 'PAPER';
   if (d.paperTrades.length) evs = d.paperTrades.slice(0, 9);
-  else if (results(d).length) { src = 'BACKTEST'; evs = results(d).flatMap(([, r]) => Object.values(r.strategies)).flatMap((s) => s.recent || []).sort((a, b) => b.t1 - a.t1).slice(0, 9); }
+  const cards = '<div class="scs">' + STRATS.filter((k) => d.paper[k]).map((k, i) => { const pp = d.paper[k], o = d.open.find((q) => q.strategy === k && !q.replay); const col = o ? (o.side === 'buy' ? '--up' : '--dn') : '--cy';
+    return `<div class="sc" style="border-color:var(${col})"><span class="n" style="color:var(${col})">0${i + 1}</span><div><b>${sn(k, 'XAUUSD')}</b><small>${o ? `${o.side === 'buy' ? 'LONG' : 'SHORT'} @ ${px('XAUUSD', o.entry)}${o.upnl != null ? ' · ' + money(o.upnl, true) : ''}` : 'WAITING FOR BREAKOUT'}</small></div><span class="tr">${pp.trades || 0} TR</span></div>`; }).join('') + '</div>';
   $('nsMeta').textContent = `${SYM} · EVENTS ${src}`;
-  if (!evs.length) { const k = 'empty'; if ($('orbit').dataset.k !== k) { $('orbit').innerHTML = '<div class="focus"><span class="tag t-dim">WAITING</span><div class="ttl">No trades yet</div></div>'; $('orbit').dataset.k = k; } return; }
+  if (!evs.length) { const k = 'empty' + cards; if ($('orbit').dataset.k !== k) { $('orbit').innerHTML = cards + '<div class="focus"><span class="tag t-dim">WAITING</span><div class="ttl">No trades yet</div></div>'; $('orbit').dataset.k = k; } return; }
   const tagOf = (t) => (t.why === 'tp' ? ['t-up', 'TP'] : t.why === 'sl' ? ['t-dn', 'SL'] : ['t-gold', 'TIME']);
   const f = evs[0], [fc, fl] = tagOf(f), span = Math.abs(f.tp - f.sl) || 1, cl = (v) => Math.max(0, Math.min(100, v));
   const pos = cl((f.side === 'buy' ? f.exit - f.sl : f.sl - f.exit) / span * 100), ent = cl((f.side === 'buy' ? f.entry - f.sl : f.sl - f.entry) / span * 100);
-  const html = `<div class="focus"><span class="tag ${src === 'PAPER' ? 't-blue' : 't-dim'}">${src}</span> <span class="tag ${fc}">${fl}</span><span class="big ${f.r >= 0 ? 'glow-up' : 'glow-dn'}">${f.r >= 0 ? '+' : ''}${f.r.toFixed(2)}R</span>
+  const html = cards + `<div class="focus"><span class="tag ${src === 'PAPER' ? 't-blue' : 't-dim'}">${src}</span> <span class="tag ${fc}">${fl}</span><span class="big ${f.r >= 0 ? 'glow-up' : 'glow-dn'}">${f.r >= 0 ? '+' : ''}${f.r.toFixed(2)}R</span>
     <div class="ttl">${f.sym} · ${sn(f.strategy, f.sym)} · ${f.side.toUpperCase()}</div><div class="rail"><u style="left:${Math.min(ent, pos)}%;right:${100 - Math.max(ent, pos)}%"></u><i style="left:${ent}%"></i></div>
     <div class="lbl" style="margin-top:8px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><span>SL ${px(f.sym, f.sl)}</span><span>${px(f.sym, f.entry)} → ${px(f.sym, f.exit)}</span><span>TP ${px(f.sym, f.tp)}</span></div></div>`
     + evs.slice(1).map((t) => { const [c, l] = tagOf(t); const col = t.why === 'tp' ? '--up' : t.why === 'sl' ? '--dn' : '--gold';
