@@ -39,6 +39,12 @@ if (!S.goldFresh) {
   try { fs.writeFileSync(path.join(DATA, `state-archive-${Date.now()}.json`), JSON.stringify(S)); } catch {}
   S.paperTrades = []; S.openPos = []; S.decisions = []; S.lastBarT = 0; S.goldFresh = true; save();
 }
+// One-time fresh start (requested by the owner): closed paper trades and the log start empty, every balance back to the start amount. The old state is kept as a file next to state.json.
+// Positions that are still OPEN keep running (they are live trades of the current rules, not history).
+if (S.freshSet !== 2) {
+  try { fs.writeFileSync(path.join(DATA, `state-archive-${Date.now()}.json`), JSON.stringify(S)); } catch {}
+  S.paperTrades = []; S.decisions = []; S.freshSet = 2; save();
+}
 // One-time: risk per trade 1% (set by the owner; it was 2% in the saved state). Applies to new trades only; the open position keeps its size. Admin settings can still change it later.
 if (S.riskSet !== 1) { S.config.riskPct = 1; S.riskSet = 1; save(); }
 
