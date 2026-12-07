@@ -9,9 +9,10 @@ const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
 const { RISKCFG, ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, NOBT, FIXSET } = require('./lib/strategies');
-const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55', ...DAILY]; // experiments are paper/backtest only
+const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55', 'jarvis', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
+const JV_LIB = require('./lib/jarvis');
 
 const ROOT = __dirname;
 const DATA = path.join(ROOT, 'data');
@@ -161,6 +162,37 @@ async function poll() {
       for (const c of bars) if (c.t < cur && c.t > (lastBar[s] || 0)) { E.bar(s, c); addBar(s, c); lastBar[s] = c.t; X.prices[s] = { bid: c.bc, ask: c.ac, t: c.t }; if (c.t > (S.lastBarT || 0)) { S.lastBarT = c.t; save(); } }
     } catch (e) { X.error = `${s}: ${e.message}`; }
   }
+  const hr = Math.floor(cur / 3600000); if (hr !== JV.lastHr) { JV.lastHr = hr; jarvisThink().catch((e) => log('error', 'Jarvis: ' + e.message)); }
+}
+
+// ---------- JARVIS: AI agent decides the gold trades (paper only), once per closed H1 candle ----------
+const JV = { busy: false, lastHr: Math.floor(Date.now() / 3600000), log: [], offWarned: false, day: null, signals: 0 };
+const JVLOG = path.join(DATA, 'jarvis-log.jsonl');
+async function jarvisThink() {
+  if (JV.busy || !warm || !E) return;
+  if (!process.env.ANTHROPIC_API_KEY) { if (!JV.offWarned) { JV.offWarned = true; log('jarvis', 'Jarvis is off: no ANTHROPIC_API_KEY on the server'); } return; }
+  const sym = 'XAUUSD', k = sym + 'jarvis', q = X.prices[sym]; if (!q || Date.now() - q.t > 180000) return; // feed stale / market closed
+  JV.busy = true;
+  try {
+    const now = Date.now(), midnight = now - (now % 864e5); if (JV.day !== midnight) { JV.day = midnight; JV.signals = 0; }
+    const mine = S.paperTrades.filter((t) => t.strategy === 'jarvis'); const dayPnl = mine.filter((t) => t.t1 >= midnight).reduce((a, t) => a + t.pnl, 0);
+    const cur = E.open.get(k); const mid = (q.bid + q.ask) / 2;
+    const open = cur ? (cur.pending ? { status: 'order placed, fills at the next candle open', side: cur.side, sl: cur.sl, tp: cur.tp } : { side: cur.side, entry: cur.entry, sl: cur.sl, tp: cur.tp, lots: cur.lots, unrealised_usd: Math.round(E.usd(sym, cur.side === 'buy' ? q.bid - cur.entry : cur.entry - q.ask, cur.lots, mid)), since_utc: new Date(cur.t).toISOString().slice(5, 16).replace('T', ' ') }) : null;
+    const recent = mine.slice(0, 5).map((t) => ({ side: t.side, entry: t.entry, exit: t.exit, how: t.why, pnl_usd: Math.round(t.pnl) }));
+    const snap = JV_LIB.snapshot({ bars15: C15[sym] || [], bid: q.bid, ask: q.ask, open, recent, now });
+    const r = await JV_LIB.ask(snap); const d = r.decision; const v = JV_LIB.validate(d, mid, q.bid, q.ask);
+    let done = 'none';
+    if (v.ok && (v.action === 'BUY' || v.action === 'SELL')) {
+      if (cur) done = 'ignored: a position is already open';
+      else if (JV.signals >= 4) done = 'ignored: 4 trades already today';
+      else if (dayPnl <= -0.03 * S.config.paperBalance) done = 'ignored: daily loss stop (-3%)';
+      else { JV.signals++; E.open.set(k, { ...v.sig, pending: true, sym, strategy: 'jarvis' }); E.onSignal({ sym, strategy: 'jarvis', ...v.sig, t: now }); done = 'order placed'; }
+    } else if (v.ok && v.action === 'CLOSE') { if (cur && !cur.pending && !cur.exitNext) { cur.exitNext = true; cur.then = null; done = 'closing at the next open'; } else done = 'ignored: nothing to close'; }
+    else if (!v.ok) done = 'rejected: ' + v.why;
+    const rec = { t: now, action: v.ok ? v.action : (d && d.action) || '?', sl: d && d.sl, tp: d && d.tp, hold_h: d && d.max_hold_hours, confidence: d && d.confidence, reason: d && d.reason, result: done, rr: v.rr, tokens: r.usage && (r.usage.input_tokens + '+' + r.usage.output_tokens), model: r.model };
+    JV.log.push(rec); if (JV.log.length > 100) JV.log.shift(); try { fs.appendFileSync(JVLOG, JSON.stringify(rec) + '\n'); } catch {}
+    if (done === 'order placed' || done.startsWith('closing')) log('jarvis', `${rec.action} ${sym} SL ${rec.sl != null ? fmt(sym, Number(rec.sl)) : '-'} TP ${rec.tp != null ? fmt(sym, Number(rec.tp)) : '-'}: ${String(rec.reason || '').slice(0, 160)}`);
+  } finally { JV.busy = false; }
 }
 
 // ---------- live ticks for the dashboard (display only; the strategies still act on closed 1-minute bars) ----------
@@ -283,6 +315,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/api/state') return send(res, 200, snapshot());
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'tf') return send(res, 200, readJSON('rrtf-xau.json') || { pending: true, progress: readJSON('rrtf-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'pat') return send(res, 200, readJSON('rrpat-xau.json') || { pending: true, progress: readJSON('rrpat-xau-progress.json') });
+  if (url.pathname === '/api/jarvis') return send(res, 200, { on: !!process.env.ANTHROPIC_API_KEY, model: process.env.JARVIS_MODEL || 'claude-sonnet-5-5', decisions: JV.log.slice().reverse() });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'dt') return send(res, 200, readJSON('rrdt.json') || { pending: true });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'rt') return send(res, 200, readJSON('rrrt-xau.json') || { pending: true, progress: readJSON('rrrt-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'fix') return send(res, 200, readJSON('rrfix-xau.json') || { pending: true, progress: readJSON('rrfix-xau-progress.json') });
