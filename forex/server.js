@@ -37,6 +37,8 @@ if (!S.goldFresh) {
   try { fs.writeFileSync(path.join(DATA, `state-archive-${Date.now()}.json`), JSON.stringify(S)); } catch {}
   S.paperTrades = []; S.openPos = []; S.decisions = []; S.lastBarT = 0; S.goldFresh = true; save();
 }
+// One-time: risk per trade 1% (set by the owner; it was 2% in the saved state). Applies to new trades only; the open position keeps its size. Admin settings can still change it later.
+if (S.riskSet !== 1) { S.config.riskPct = 1; S.riskSet = 1; save(); }
 
 let ADMIN = process.env.ADMIN_TOKEN;
 if (!ADMIN) { const f = path.join(DATA, 'admin-token'); try { ADMIN = fs.readFileSync(f, 'utf8').trim(); } catch { ADMIN = crypto.randomBytes(12).toString('hex'); fs.writeFileSync(f, ADMIN, { mode: 0o600 }); } }
