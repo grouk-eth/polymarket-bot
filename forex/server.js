@@ -9,7 +9,7 @@ const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
 const { RISKCFG, ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, NOBT, FIXSET } = require('./lib/strategies');
-const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', ...DAILY]; // experiments are paper/backtest only
+const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 
@@ -132,7 +132,7 @@ async function warmup() {
   // daily-trend strategies need 60-120 days of daily bars; Exness serves M1 only, so earlier days come from Yahoo daily (gold = COMEX futures, used for returns/ATR only)
   const dly = DAILY.filter((k) => PAPER.includes(k)); // daily strategies that are currently in paper (none: gold-only paper trading)
   if (dly.length) for (const s of ['BTCUSD', 'ETHUSD', 'XAUUSD']) { try { const rows = (await yahoo.daily(s, 200)).filter((b) => b.t < Date.now() - (Date.now() % 864e5)); for (const k of dly) E.st[s + k].seed(rows); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
-  if (PAPER.includes('dtrend60')) for (const s of ['BTCUSD', 'ETHUSD']) { try { const rows = await binDaily(s, 150); E.st[s + 'dtrend60'].seed(rows); log('paper', `dtrend60 ${s}: seeded ${rows.length} daily bars`); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
+  for (const s of ['BTCUSD', 'ETHUSD']) { try { const rows = await binDaily(s, 150); for (const k of ['dtrend60', 'ddonch55']) if (PAPER.includes(k)) E.st[s + k].seed(rows); log('paper', `daily trend tests ${s}: seeded ${rows.length} daily bars`); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
   const merged = [];
   for (const s of ACTIVE) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
   merged.sort((x, y) => x[0] - y[0]);

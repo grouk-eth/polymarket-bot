@@ -83,6 +83,7 @@ class Engine {
       const sig = strat.onBar(a); const k = sym + s;
       if (!sig) continue;
       const cur = this.open.get(k);
+      if (sig.flat) { if (cur && !cur.pending && !cur.exitNext) { cur.exitNext = true; cur.then = null; } continue; } // go flat at the next open (trend rule says exit, no new position)
       if (cur) { if (sig.reverse && !cur.pending && !cur.exitNext && cur.side !== sig.side) { cur.exitNext = true; cur.then = sig; } continue; }
       this.open.set(k, { ...sig, pending: true, sym, strategy: s });
       if (this.onSignal) this.onSignal({ sym, strategy: s, ...sig, t: a.t + tf * 60000 });

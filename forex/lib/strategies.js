@@ -207,9 +207,32 @@ function dtrend(LB) {
     };
   };
 }
+// Daily Donchian 55/20 trend (dtrend.js donch55): long after a close above the prior 55-day high, short after a close below the prior 55-day low; exit to flat on the prior 20-day
+// opposite extreme. Same vol-targeted sizing as dtrend60. The rule's position state is rebuilt from the seeded daily bars, so it is already in sync when the desk starts.
+function ddonch() {
+  return (sym) => {
+    const bars = []; let lastT = -Infinity, pos = 0;
+    const take = (b) => { if (b.t <= lastT) return false; lastT = b.t; const n = bars.length;
+      if (n >= 55) { let hi = -Infinity, lo = Infinity, h20 = -Infinity, l20 = Infinity; for (let k = n - 55; k < n; k++) { hi = Math.max(hi, bars[k].h); lo = Math.min(lo, bars[k].l); } for (let k = n - 20; k < n; k++) { h20 = Math.max(h20, bars[k].h); l20 = Math.min(l20, bars[k].l); }
+        if (b.c > hi) pos = 1; else if (b.c < lo) pos = -1; else if (pos === 1 && b.c < l20) pos = 0; else if (pos === -1 && b.c > h20) pos = 0; }
+      bars.push(b); if (bars.length > 120) bars.shift(); return true; };
+    return {
+      id: 'ddonch55', name: 'Daily Donchian 55/20, vol-targeted (BTC/ETH, TEST)', tf: 1440,
+      seed(rows) { for (const b of rows) take(b); },
+      onBar(b) {
+        if (!take(b) || !['BTCUSD', 'ETHUSD'].includes(sym) || bars.length < 62) return null;
+        if (pos === 0) return { flat: true };
+        const c = b.c; let s = 0, s2 = 0; const n = 60; for (let i = bars.length - n; i < bars.length; i++) { const r = bars[i].c / bars[i - 1].c - 1; s += r; s2 += r * r; }
+        const vol = Math.sqrt(Math.max(s2 / n - (s / n) ** 2, 0)) * Math.sqrt(365); if (!(vol > 0)) return null;
+        const w = Math.min(2, 0.10 / vol); const o = { reverse: true, riskScale: w * 0.18 * 100 / RISKCFG.riskPct };
+        return pos === 1 ? { side: 'buy', sl: c * 0.82, tp: c * 10, ...o } : { side: 'sell', sl: c * 1.18, tp: c * 0.1, ...o };
+      },
+    };
+  };
+}
 const ALL = { trend, london, meanrev, scalp, trendfix, tsmom60: tsmom(60), tsmom120: tsmom(120), trend15: trendTf(15, 'trend15', 'Trend breakout 15m (gold)'), trend30: trendTf(30, 'trend30', 'Trend breakout 30m (gold)'), trend5: trendScaled(5, 12, 'trend5', 'Trend breakout 5m, hour-scaled (gold)'),
-  xpierce60: patPaper('xpierce60', 'piercing60', 'Piercing / dark cloud 60m (gold, TEST)'), xsoldiers15: patPaper('xsoldiers15', 'soldiers15', 'Three soldiers / crows 15m (gold, TEST)'), xdouble60: patPaper('xdouble60', 'doubletb60', 'Double top / bottom 60m (gold, TEST)'), xrandom60: patPaper('xrandom60', 'rnd60_2', 'Random entries 60m (gold, CONTROL)'), xovl: ovPaper('xovl', 'Overnight long 50/100 pips (gold, TEST)'), dtrend60: dtrend(60) };
-const NOBT = ['tsmom60', 'tsmom120', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60']; // paper-only: left out of the 1-minute backtests (daily ones have their own research script; the gold trend variants were tested by tfxau.js)
+  xpierce60: patPaper('xpierce60', 'piercing60', 'Piercing / dark cloud 60m (gold, TEST)'), xsoldiers15: patPaper('xsoldiers15', 'soldiers15', 'Three soldiers / crows 15m (gold, TEST)'), xdouble60: patPaper('xdouble60', 'doubletb60', 'Double top / bottom 60m (gold, TEST)'), xrandom60: patPaper('xrandom60', 'rnd60_2', 'Random entries 60m (gold, CONTROL)'), xovl: ovPaper('xovl', 'Overnight long 50/100 pips (gold, TEST)'), dtrend60: dtrend(60), ddonch55: ddonch() };
+const NOBT = ['tsmom60', 'tsmom120', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55']; // paper-only: left out of the 1-minute backtests (daily ones have their own research script; the gold trend variants were tested by tfxau.js)
 const DAILY = ['tsmom60', 'tsmom120']; // paper only: validated by a separate daily research script, not by the 1-minute backtest
 // 8) Research only: the London 4pm currency-fix pattern (documented in the literature: the dollar tends to rise into the fix and
 // fall after it). Two legs, fixed before looking at any result: PRE = long USD from 15:30 to 15:58 London time; POST = short USD from
@@ -238,7 +261,7 @@ const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30), fixpre: fixleg(
   sweep5: smc('sweep', 5), sweep15: smc('sweep', 15), fvg5: smc('fvg', 5), fvg15: smc('fvg', 15), ob5: smc('ob', 5), ob15: smc('ob', 15),
   ctl10: fixleg(true, 10 * 60 + 30, 'ctl10', 'Control: long USD 10:30'), ctl13: fixleg(true, 13 * 60 + 30, 'ctl13', 'Control: long USD 13:30'), ctl19: fixleg(true, 19 * 60 + 30, 'ctl19', 'Control: long USD 19:30') };
 // Strategies the paper engine runs. Only what survived the research stays; the rest are stopped (their history stays visible).
-const PAPER = ['trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60']; // gold only (the daily tsmom60/tsmom120 were taken out of paper on request; their code and research stay) // trend runs on gold only in paper (see PAPER_ONLY): it was the one 1-minute-engine strategy that held up on gold in the research tests
+const PAPER = ['trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55']; // gold only (the daily tsmom60/tsmom120 were taken out of paper on request; their code and research stay) // trend runs on gold only in paper (see PAPER_ONLY): it was the one 1-minute-engine strategy that held up on gold in the research tests
 
 // 9) Research only: three Smart-Money-Concepts ideas turned into mechanical rules (numbers fixed before any result, no tuning).
 // All on closed bars (mid prices), liquid hours only (07-17 UTC, crypto to 21), SL just beyond the zone/wick, TP = 2R, 48-bar time stop,
@@ -308,5 +331,5 @@ function smc(kind, tf) {
 }
 
 const FIXSET = ['fixpre', 'fixpost', 'ctl10', 'ctl13', 'ctl19']; // run on the 24-month Dukascopy FX set (the older strategies already failed there / on Exness data)
-const PAPER_ONLY = { trend: ['XAUUSD'], trend15: ['XAUUSD'], trend30: ['XAUUSD'], trend5: ['XAUUSD'], xpierce60: ['XAUUSD'], xsoldiers15: ['XAUUSD'], xdouble60: ['XAUUSD'], xrandom60: ['XAUUSD'], xovl: ['XAUUSD'], dtrend60: ['BTCUSD', 'ETHUSD'] }; // symbols a paper strategy may trade; others stay out
+const PAPER_ONLY = { trend: ['XAUUSD'], trend15: ['XAUUSD'], trend30: ['XAUUSD'], trend5: ['XAUUSD'], xpierce60: ['XAUUSD'], xsoldiers15: ['XAUUSD'], xdouble60: ['XAUUSD'], xrandom60: ['XAUUSD'], xovl: ['XAUUSD'], dtrend60: ['BTCUSD', 'ETHUSD'], ddonch55: ['BTCUSD', 'ETHUSD'] }; // symbols a paper strategy may trade; others stay out
 module.exports = { RISKCFG, FIXSET, ALL, PAPER, PAPER_ONLY, ALLX: { ...ALL, ...RESEARCH }, DAILY, NOBT, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !NOBT.includes(k))) };
