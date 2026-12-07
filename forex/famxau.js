@@ -74,7 +74,7 @@ for (let s = 1; s <= 3; s++) {
   TESTS.push({ id: `g2_${s}`, grp: 'g2', type: 'control', make: mk.rnd(60, 1.5, 3, 0.02, 3000 + s * 5003) });
   TESTS.push({ id: `g3_${s}`, grp: 'g3', type: 'control', make: mk.rnd(240, 2, 3, 0.04, 4000 + s * 4001) });
 }
-module.exports = { TESTS };
+module.exports = { TESTS, mk };
 
 if (require.main === module) (async () => {
   const S = require('./lib/strategies'); const { day } = require('./lib/data'); const { Engine, metrics, COSTS } = require('./lib/engine');
