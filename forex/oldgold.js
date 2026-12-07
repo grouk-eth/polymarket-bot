@@ -12,16 +12,16 @@ const path = require('path');
   const KEEP = new Set(['ov_long', 'ov_short', 'rsi2_long', 'rsi2_short', 'squeeze', 'pdbrk', 'pdfade', 'inside', 'pull4h', 'g2_1', 'g2_2', 'g2_3', 'g1_1', 'g1_2', 'g1_3']);
   const T = F.TESTS.filter((t) => KEEP.has(t.id)); for (const t of T) S.ALLX[t.id] = t.make;
   const names = ['trend', 'trend15', 'trend30', ...T.map((t) => t.id)];
-  const e = new Engine({ balance: 10000, costs: 'raw', symbols: ['XAUUSD'], strategies: names });
+  let missing = 0; const e = new Engine({ balance: 10000, costs: 'raw', symbols: ['XAUUSD'], strategies: names });
   const from = new Date(Date.UTC(2022, 0, 1)), to = new Date(Date.UTC(2024, 11, 1));
   const days = []; for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) days.push(new Date(d));
   fs.mkdirSync(DATA, { recursive: true });
-  for (const [i, d] of days.entries()) { let ok = false; for (let k = 0; k < 6 && !ok; k++) { try { const had = require('fs').existsSync(require('path').join(__dirname, 'data', 'cache', 'XAUUSD', d.toISOString().slice(0, 10) + '.json.gz')); for (const b of await day('XAUUSD', d)) e.bar('XAUUSD', b); ok = true; if (!had) await new Promise((r) => setTimeout(r, 2000)); } catch { await new Promise((r) => setTimeout(r, 60000)); } } if (i % 5 === 0) progress({ done: i + 1, total: days.length }); }
+  for (const [i, d] of days.entries()) { let ok = false; for (let k = 0; k < 6 && !ok; k++) { try { const had = require('fs').existsSync(require('path').join(__dirname, 'data', 'cache', 'XAUUSD', d.toISOString().slice(0, 10) + '.json.gz')); for (const b of await day('XAUUSD', d)) e.bar('XAUUSD', b); ok = true; if (!had) await new Promise((r) => setTimeout(r, 2000)); } catch { await new Promise((r) => setTimeout(r, 60000)); } } if (!ok) missing++; if (i % 5 === 0) progress({ done: i + 1, total: days.length }); }
   const out = {};
   for (const id of names) {
     const tr = e.trades.filter((x) => x.strategy === id); const A = metrics(tr, 1e4); const byYear = {};
     for (let y = 2022; y <= 2024; y++) { const m = metrics(tr.filter((x) => new Date(x.t1).getUTCFullYear() === y), 1e4); byYear[y] = { n: m.trades, ret: m.retPct }; }
     out[id] = { n: A.trades, ret: A.retPct, pf: A.pf, t: A.tStat, win: A.winRate, dd: A.maxDDPct, longRet: tr.filter((x) => x.side === 'buy').reduce((a, x) => a + x.pnl, 0) / 100, shortRet: tr.filter((x) => x.side === 'sell').reduce((a, x) => a + x.pnl, 0) / 100, byYear };
   }
-  fs.writeFileSync(path.join(DATA, 'rrold-xau.json'), JSON.stringify({ generatedAt: Date.now(), from: +from, to: +to, runs: out })); progress({ phase: 'done' });
+  fs.writeFileSync(path.join(DATA, 'rrold-xau.json'), JSON.stringify({ generatedAt: Date.now(), from: +from, to: +to, missingDays: missing, totalDays: days.length, valid: missing <= days.length * 0.03, runs: out })); progress({ phase: 'done' });
 })().catch((e) => { console.error(e); process.exit(1); });
