@@ -46,6 +46,7 @@ class Engine {
         if (lots < 0.01) { this.open.delete(k); if (this.onReject) this.onReject(p, 'lots_below_min', b, px); continue; }
         Object.assign(p, { pending: false, entry: px, lots, t: b.t, risk: lots * perLot, fee: c.comm * lots });
         this.acct[s] -= p.fee;
+        if (this.onFill) this.onFill(p, k); // lets the paper desk save the FILLED position (entry, lots), not the pending copy from signal time
       }
       if (p.exitNext) { // trend flipped: leave at this bar's open, then enter the new direction
         this.close(k, s, sym, p, p.side === 'buy' ? b.bo - half : b.ao + half, 'flip', b.t);
