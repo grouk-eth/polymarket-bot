@@ -31,6 +31,8 @@ let saveT = null;
 function save() { if (saveT) return; saveT = setTimeout(() => { saveT = null; fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(S)); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); }, 2000); }
 function log(type, msg) { S.decisions.unshift({ t: Date.now(), type, msg }); if (S.decisions.length > 300) S.decisions.length = 300; save(); }
 
+// Trades whose record is known to be affected by the restart re-fill bug fixed on 2026-12-07 (entry moved to a later bar). Shown with a NOTE tag; keep them out of PASS counts.
+const TAINT = { 'trend15@1796632260000': 'Entry moved by a server restart: the real signal fill was 3788.46 (08:15 UTC); the record shows 3793.62 (08:31 bar). Do not count in the PASS statistics.' };
 const ACTIVE = ['XAUUSD']; // the desk trades and shows gold only
 // One-time fresh start (gold only): the old state is kept as a file next to state.json, then paper results, open positions and the log start empty.
 if (!S.goldFresh) {
@@ -89,7 +91,7 @@ function newEngine() {
   const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: ex ? 'real' : S.config.costs, strategies: PAPER, only: PAPER_ONLY, symbols: ACTIVE }); // Exness feed already carries the real bid/ask: add only the Raw Spread commission, no assumed spread on top
   e.onFill = () => { if (warm) keepOpen(); }; // a restart between fill and the next saved event used to re-fill the position on a later bar (different entry); now the filled state is saved at once
   e.onSignal = (sig) => { if (warm) { const p = E && E.open.get(sig.sym + sig.strategy); if (p) { p.live = true; keepOpen(); } log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
-  e.onTrade = (tr) => { if (!warm) { if (tr.live && S.lastBarT && tr.t1 > S.lastBarT) GAP.push({ ...tr, gap: true }); return; } // closed while the bot was down: replayed from real bars, kept so a restart cannot hide a loss
+  e.onTrade = (tr) => { if (TAINT[tr.strategy + '@' + tr.t0]) tr.note = TAINT[tr.strategy + '@' + tr.t0]; if (!warm) { if (tr.live && S.lastBarT && tr.t1 > S.lastBarT) GAP.push({ ...tr, gap: true }); return; } // closed while the bot was down: replayed from real bars, kept so a restart cannot hide a loss
     S.paperTrades.unshift(tr); if (S.paperTrades.length > 2000) S.paperTrades.length = 2000; keepOpen(); log('paper', `${tr.strategy} ${tr.sym} ${tr.side} ${tr.why.toUpperCase()} ${tr.pnl >= 0 ? '+' : ''}$${tr.pnl.toFixed(2)}`); if (tr.why === 'time') liveClose(tr); else liveMap.delete(tr.strategy + tr.sym); save(); };
   return e;
 }
@@ -243,7 +245,7 @@ function startBacktest(months, costs, set) {
 function snapshot() {
   const paper = {};
   for (const s of PAPER) paper[s] = { name: ALL[s]().name, stopped: !PAPER.includes(s), balance: E && warm && E.acct[s] != null ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
-  const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, ...(() => { const q = liveq(p.sym) || X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
+  const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, note: TAINT[p.strategy + '@' + p.t] || undefined, ...(() => { const q = liveq(p.sym) || X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
     last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const lq0 = liveq(s); const l0 = lq0 ? { px: (lq0.bid + lq0.ask) / 2, t: lq0.at } : (!ex && FEED_ON() && LIVE[s]); const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
@@ -266,6 +268,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/api/state') return send(res, 200, snapshot());
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'tf') return send(res, 200, readJSON('rrtf-xau.json') || { pending: true, progress: readJSON('rrtf-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'pat') return send(res, 200, readJSON('rrpat-xau.json') || { pending: true, progress: readJSON('rrpat-xau-progress.json') });
+  if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'sess') return send(res, 200, readJSON('rrsess-xau.json') || { pending: true, progress: readJSON('rrsess-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'smc') return send(res, 200, readJSON('rrsmc-xau.json') || { pending: true, progress: readJSON('rrsmc-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'xau') return send(res, 200, readJSON('rrgrid-xau.json') || { pending: true, progress: readJSON('rrgrid-xau-progress.json') });
   if (url.pathname === '/api/rrgrid') return send(res, 200, readJSON('rrgrid-fx.json') || { pending: true, progress: readJSON('rrgrid-progress.json') });
@@ -311,6 +314,7 @@ http.createServer(async (req, res) => {
   if (!readJSON('rrtf-xau.json') && !workers.rrt) { const w = workers.rrt = fork(path.join(ROOT, 'tfxau.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrt; log('backtest', code === 0 ? 'Gold trend on 5/15/30/60-minute bars finished' : 'Gold trend timeframe test failed (one-off research; reruns at next restart)'); }); log('backtest', 'Gold trend on 5/15/30/60-minute bars started'); } // one-off research run
   if (!readJSON('rrsmc-xau.json') && !workers.rrs) { const w = workers.rrs = fork(path.join(ROOT, 'smctd.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrs; log('backtest', code === 0 ? 'Top-down SMC test (gold) finished' : 'Top-down SMC test (gold) failed'); }); log('backtest', 'Gold trend on 5/15/30/60-minute bars started'); } // one-off research run
   if (!readJSON('rrpat-xau.json') && !workers.rrp) { const w = workers.rrp = fork(path.join(ROOT, 'patxau.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrp; log('backtest', code === 0 ? 'Chart and candlestick pattern test (gold) finished' : 'Chart and candlestick pattern test (gold) failed'); }); log('backtest', 'Gold trend on 5/15/30/60-minute bars started'); } // one-off research run
+  if (!readJSON('rrsess-xau.json') && !workers.rrx) { const w = workers.rrx = fork(path.join(ROOT, 'sessrng.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrx; log('backtest', code === 0 ? 'Session range breakout test (gold) finished' : 'Session range breakout test (gold) failed'); }); log('backtest', 'Session range breakout test (gold) started'); } // one-off research run
   if (!readJSON('rrgrid-fx.json') && !workers.rr) { const w = workers.rr = fork(path.join(ROOT, 'rrgrid.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rr; log('backtest', code === 0 ? 'Fixed SL/TP grid (FX + gold) finished' : 'Fixed SL/TP grid failed (one-off research; reruns at next restart)'); }); log('backtest', 'Fixed SL/TP grid (FX + gold, 24 months) started'); } // one-off research run
   for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || (k === 'fx' ? FIXSET : Object.keys(k === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([n]) => !NOBT.includes(n))) : BT)).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, k === 'fx' ? 'standard' : S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
