@@ -160,7 +160,24 @@ function liveCrypto() {
   connect();
 }
 function liveFx() {
-  setInterval(async () => { for (const s of ACTIVE) { try { const q = await yahoo.quote(s); if (q) LIVE[s] = { px: q.px, t: q.t }; } catch {} } }, 15000);
+  setInterval(async () => { if (ex) return; for (const s of ACTIVE) { try { const q = await yahoo.quote(s); if (q) LIVE[s] = { px: q.px, t: q.t }; } catch {} } }, 15000); // Yahoo gold is COMEX futures (~$25 above spot): fallback only, never next to Exness prices
+}
+// Newest Exness M1 candle every 5 s for the dashboard only (price, open P&L). Strategies still act on closed 1-minute bars in poll().
+const LIVEQ = {};
+const liveq = (s) => { const q = LIVEQ[s]; return q && Date.now() - q.at < 20e3 && Date.now() - q.t < 150e3 ? q : null; };
+function liveGold() {
+  let wait = 5000;
+  const step = async () => {
+    try {
+      if (ex && warm) for (const s of ACTIVE) {
+        const to = new Date(), bars = await ex.candles(X.symbolMap[s], new Date(to.getTime() - 180000), to), c = bars[bars.length - 1];
+        if (c) LIVEQ[s] = { bid: c.bc, ask: c.ac, t: c.t, at: Date.now() };
+        wait = c && Date.now() - c.t < 150000 ? 5000 : 30000; // market closed: ease off
+      }
+    } catch { wait = Math.min(60000, wait * 2); }
+    setTimeout(step, wait);
+  };
+  setTimeout(step, 8000);
 }
 
 // ---------- optional live execution (off unless LIVE_TRADING=1 and enabled per strategy) ----------
@@ -223,11 +240,11 @@ function startBacktest(months, costs, set) {
 function snapshot() {
   const paper = {};
   for (const s of PAPER) paper[s] = { name: ALL[s]().name, stopped: !PAPER.includes(s), balance: E && warm && E.acct[s] != null ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
-  const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, ...(() => { const q = X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
+  const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, ...(() => { const q = liveq(p.sym) || X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
   return {
     now: Date.now(), liveAllowed: LIVE_ALLOWED, warm,
-    last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const l0 = FEED_ON() && LIVE[s]; const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
-    feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices },
+    last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const lq0 = liveq(s); const l0 = lq0 ? { px: (lq0.bid + lq0.ask) / 2, t: lq0.at } : (!ex && FEED_ON() && LIVE[s]); const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
+    feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices, liveq: LIVEQ },
     config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
   };
@@ -278,6 +295,7 @@ http.createServer(async (req, res) => {
   await connectExness();
   if (feedName() === 'none') { loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
   if (!FEED_OFF) liveFx(); // gold tick only (no crypto stream)
+  liveGold();
   try { await warmup(); } catch (e) { log('error', `Warm-up failed: ${e.message}`); }
   if (!(C15.XAUUSD || []).length) { log('error', 'No live prices yet, charts use Dukascopy history'); loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
   setInterval(() => poll().catch(() => {}), 60000);
