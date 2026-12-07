@@ -52,4 +52,38 @@ async function ask(snap, fetchFn = fetch) {
   const j = await r.json(); const text = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
   return { text, decision: parse(text), usage: j.usage, model: j.model };
 }
-module.exports = { snapshot, validate, ask, parse, aggregate, SYSTEM };
+
+// The agent loop. ctx = { getE, isWarm, S, X, C15, log, fmt, logFile, fs, fetchFn? } so it can be tested offline with a fake engine and a fake API.
+function createAgent(ctx) {
+  const JV = { busy: false, lastHr: Math.floor(Date.now() / 3600000), log: [], offWarned: false, day: null, signals: 0 };
+  async function think() {
+    const { S, X, C15, log, fmt } = ctx; const E = ctx.getE();
+    if (JV.busy || !ctx.isWarm() || !E) return;
+    if (!process.env.ANTHROPIC_API_KEY) { if (!JV.offWarned) { JV.offWarned = true; log('jarvis', 'Jarvis is off: no ANTHROPIC_API_KEY on the server'); } return; }
+    const sym = 'XAUUSD', k = sym + 'jarvis', q = X.prices[sym]; if (!q || Date.now() - q.t > 180000) return; // feed stale / market closed
+    JV.busy = true;
+    try {
+      const now = Date.now(), midnight = now - (now % 864e5); if (JV.day !== midnight) { JV.day = midnight; JV.signals = 0; }
+      const mine = S.paperTrades.filter((t) => t.strategy === 'jarvis'); const dayPnl = mine.filter((t) => t.t1 >= midnight).reduce((a, t) => a + t.pnl, 0);
+      const cur = E.open.get(k); const mid = (q.bid + q.ask) / 2;
+      const open = cur ? (cur.pending ? { status: 'order placed, fills at the next candle open', side: cur.side, sl: cur.sl, tp: cur.tp } : { side: cur.side, entry: cur.entry, sl: cur.sl, tp: cur.tp, lots: cur.lots, unrealised_usd: Math.round(E.usd(sym, cur.side === 'buy' ? q.bid - cur.entry : cur.entry - q.ask, cur.lots, mid)), since_utc: new Date(cur.t).toISOString().slice(5, 16).replace('T', ' ') }) : null;
+      const recent = mine.slice(0, 5).map((t) => ({ side: t.side, entry: t.entry, exit: t.exit, how: t.why, pnl_usd: Math.round(t.pnl) }));
+      const snap = snapshot({ bars15: C15[sym] || [], bid: q.bid, ask: q.ask, open, recent, now });
+      const r = await ask(snap, ctx.fetchFn); const d = r.decision; const v = validate(d, mid, q.bid, q.ask);
+      let done = 'none';
+      if (v.ok && (v.action === 'BUY' || v.action === 'SELL')) {
+        if (cur) done = 'ignored: a position is already open';
+        else if (JV.signals >= 4) done = 'ignored: 4 trades already today';
+        else if (dayPnl <= -0.03 * S.config.paperBalance) done = 'ignored: daily loss stop (-3%)';
+        else { JV.signals++; E.open.set(k, { ...v.sig, pending: true, sym, strategy: 'jarvis' }); E.onSignal({ sym, strategy: 'jarvis', ...v.sig, t: now }); done = 'order placed'; }
+      } else if (v.ok && v.action === 'CLOSE') { if (cur && !cur.pending && !cur.exitNext) { cur.exitNext = true; cur.then = null; done = 'closing at the next open'; } else done = 'ignored: nothing to close'; }
+      else if (!v.ok) done = 'rejected: ' + v.why;
+      const rec = { t: now, action: v.ok ? v.action : (d && d.action) || '?', sl: d && d.sl, tp: d && d.tp, hold_h: d && d.max_hold_hours, confidence: d && d.confidence, reason: d && d.reason, result: done, rr: v.rr, tokens: r.usage && (r.usage.input_tokens + '+' + r.usage.output_tokens), model: r.model };
+      JV.log.push(rec); if (JV.log.length > 100) JV.log.shift(); try { ctx.fs.appendFileSync(ctx.logFile, JSON.stringify(rec) + '\n'); } catch {}
+      if (done === 'order placed' || done.startsWith('closing')) log('jarvis', `${rec.action} ${sym} SL ${rec.sl != null ? fmt(sym, Number(rec.sl)) : '-'} TP ${rec.tp != null ? fmt(sym, Number(rec.tp)) : '-'}: ${String(rec.reason || '').slice(0, 160)}`);
+      return rec;
+    } finally { JV.busy = false; }
+  }
+  return { JV, think };
+}
+module.exports = { snapshot, validate, ask, parse, aggregate, createAgent, SYSTEM };
