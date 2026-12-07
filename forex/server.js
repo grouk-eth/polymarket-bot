@@ -9,7 +9,7 @@ const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
 const { ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, NOBT, FIXSET } = require('./lib/strategies');
-const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', ...DAILY]; // experiments are paper/backtest only
+const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 
@@ -268,6 +268,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/api/state') return send(res, 200, snapshot());
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'tf') return send(res, 200, readJSON('rrtf-xau.json') || { pending: true, progress: readJSON('rrtf-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'pat') return send(res, 200, readJSON('rrpat-xau.json') || { pending: true, progress: readJSON('rrpat-xau-progress.json') });
+  if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'dt') return send(res, 200, readJSON('rrdt.json') || { pending: true });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'rt') return send(res, 200, readJSON('rrrt-xau.json') || { pending: true, progress: readJSON('rrrt-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'fix') return send(res, 200, readJSON('rrfix-xau.json') || { pending: true, progress: readJSON('rrfix-xau-progress.json') });
   if (url.pathname === '/api/rrgrid' && url.searchParams.get('set') === 'old') return send(res, 200, readJSON('rrold-xau.json') || { pending: true, progress: readJSON('rrold-xau-progress.json') });
@@ -323,6 +324,7 @@ http.createServer(async (req, res) => {
   if (readJSON('rrfam-xau.json') && !readJSON('rrold-xau.json') && !workers.rro) { const w = workers.rro = fork(path.join(ROOT, 'oldgold.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rro; log('backtest', code === 0 ? 'Gold 2018-2024 regime check finished' : 'Gold 2018-2024 regime check failed'); }); log('backtest', 'Gold 2018-2024 regime check started'); } // one-off research run, only after batch 2
   if (!readJSON('rrfix-xau.json') && !workers.rrg) { const w = workers.rrg = fork(path.join(ROOT, 'fixgold.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrg; log('backtest', code === 0 ? 'Gold fixed 50/100-pip test finished' : 'Gold fixed 50/100-pip test failed'); }); log('backtest', 'Gold fixed 50/100-pip test started'); } // one-off research run
   if (!readJSON('rrrt-xau.json') && !workers.rrt) { const w = workers.rrt = fork(path.join(ROOT, 'retest.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrt; log('backtest', code === 0 ? 'Gold breakout-retest test finished' : 'Gold breakout-retest test failed'); }); log('backtest', 'Gold breakout-retest test started'); } // one-off research run
+  if (!readJSON('rrdt.json') && !workers.rrd) { const w = workers.rrd = fork(path.join(ROOT, 'dtrend.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rrd; log('backtest', code === 0 ? 'Multi-market daily trend test finished' : 'Multi-market daily trend test failed'); }); log('backtest', 'Multi-market daily trend test started'); } // one-off research run
   if (!readJSON('rrgrid-fx.json') && !workers.rr) { const w = workers.rr = fork(path.join(ROOT, 'rrgrid.js'), [], { stdio: 'ignore' }); w.on('exit', (code) => { delete workers.rr; log('backtest', code === 0 ? 'Fixed SL/TP grid (FX + gold) finished' : 'Fixed SL/TP grid failed (one-off research; reruns at next restart)'); }); log('backtest', 'Fixed SL/TP grid (FX + gold, 24 months) started'); } // one-off research run
   for (const k of SETS) { const r = readJSON(`backtest-${k}.json`); if ((!r || (k === 'fx' ? FIXSET : Object.keys(k === 'exn' ? Object.fromEntries(Object.entries(ALLX).filter(([n]) => !NOBT.includes(n))) : BT)).some((s) => !(r.strategies || {})[s]) || !readJSON(`backtest-trades-${k}.json`)) && !workers[k]) startBacktest(24, k === 'fx' ? 'standard' : S.config.costs, k); } // also re-run a result that predates a new strategy
 })();
