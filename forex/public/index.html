@@ -223,6 +223,8 @@ th{background:#141b29;font-family:var(--h)}tr:hover td{background:#171f2e}
 </div>
   </div>
 
+  <div class="sec">Work log</div>
+  <section class="pn"><div class="ph">Done / pending<span class="r" id="wlDate"></span></div><div id="wlBox" style="padding:8px 14px 12px;font-size:12px;line-height:1.6"></div></section>
   <div class="sec">Signals</div>
   <div class="g3">
     <div class="col">
@@ -775,6 +777,9 @@ const es = new EventSource('/api/stream');
 es.onmessage = (e) => { try { D = JSON.parse(e.data); render(); } catch (err) { console.error(err); } };
 let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { drawCandleViews(); if (D) render(); }, 120); });
 }
+</script>
+<script>
+fetch('/worklog.json',{cache:'no-store'}).then(r=>r.json()).then(w=>{const e=x=>String(x).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));document.getElementById('wlDate').textContent='updated '+w.updated;document.getElementById('wlBox').innerHTML='<b>DONE</b><br>'+w.done.map(i=>'✔ <span class="dim">'+e(i.d)+'</span> '+e(i.t)).join('<br>')+'<br><b>PENDING</b><br>'+w.pending.map(i=>'○ '+e(i)).join('<br>')}).catch(()=>{});
 </script>
 </body>
 </html>

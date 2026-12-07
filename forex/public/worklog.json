@@ -1,0 +1,11 @@
+{"updated":"2026-12-07","done":[
+{"d":"12-07","t":"Jarvis AI trader built (paper only, OFF until ANTHROPIC_API_KEY set). Guardrails tested offline: SL/TP limits, 4 trades/day, -3% daily stop, 1 position."},
+{"d":"12-07","t":"Telegram assistant stage 1 built (alerts, /status /open /trades /jarvis, chat, 08:00 Dubai report). Dormant until TELEGRAM_BOT_TOKEN set. Cannot trade."},
+{"d":"12-07","t":"Daily trend BTC/ETH (dtrend60, ddonch55) on paper. Backtest PASS; forward record just started."},
+{"d":"12-07","t":"Gold intraday research: SMC, 34 patterns, session breakouts, fixed 50/100, breakout+retest all REJECTED (0 passes)."}],
+"pending":[
+"Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
+"Wait for first trades: xovl (22:00 UTC), dtrend60/ddonch55 (daily 00:00 UTC)",
+"Gmail / social assistant stages 2-3: waiting for owner answers",
+"Regime check 2018-2024: blocked by Dukascopy rate limit",
+"Live trading stays OFF until owner commands it"]}
