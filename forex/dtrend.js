@@ -24,10 +24,10 @@ const COST = { BTCUSD: 0.001, ETHUSD: 0.001, XAUUSD: 0.0002, EURUSD: 0.0002, GBP
 const stat = (r, ppy) => { const n = r.length; if (n < 30) return { n, sharpe: 0, t: 0, ann: 0, dd: 0 }; const m = r.reduce((a, x) => a + x, 0) / n; const v = r.reduce((a, x) => a + (x - m) ** 2, 0) / (n - 1); const sd = Math.sqrt(v) || 1e-12;
   let eq = 1, pk = 1, dd = 0; for (const x of r) { eq *= 1 + x; pk = Math.max(pk, eq); dd = Math.max(dd, 1 - eq / pk); } return { n, sharpe: m / sd * Math.sqrt(ppy), t: m / (sd / Math.sqrt(n)), ann: m * ppy * 100, dd: dd * 100 }; };
 function scaled(sym, pos, C) { // vol-scaled position series (target 10% annual vol), and net daily returns after costs
-  const r = C.map((c, i) => (i ? c / C[i - 1] - 1 : 0)); const pp = sym === 'BTCUSD' || sym === 'ETHUSD' ? 365 : 260; const w = []; const net = [];
+  const r = C.map((c, i) => (i ? c / C[i - 1] - 1 : 0)); const pp = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY'].includes(sym) ? 260 : 365; const w = []; const net = [];
   for (let i = 0; i < C.length; i++) { let vol = 0; if (i >= 61) { let s = 0, s2 = 0; for (let k = i - 59; k <= i; k++) { s += r[k]; s2 += r[k] * r[k]; } vol = Math.sqrt(Math.max(s2 / 60 - (s / 60) ** 2, 0)) * Math.sqrt(pp); }
     w.push(vol > 0 ? Math.min(2, 0.10 / vol) * pos[i] : 0); }
-  for (let i = 1; i < C.length; i++) net.push({ i, ret: w[i - 1] * r[i] - COST[sym] * Math.abs(w[i - 1] - (i >= 2 ? w[i - 2] : 0)), turn: Math.abs(w[i - 1] - (i >= 2 ? w[i - 2] : 0)) });
+  for (let i = 1; i < C.length; i++) net.push({ i, ret: w[i - 1] * r[i] - (COST[sym] ?? 0.0015) * Math.abs(w[i - 1] - (i >= 2 ? w[i - 2] : 0)), turn: Math.abs(w[i - 1] - (i >= 2 ? w[i - 2] : 0)) });
   return { w, net, pp };
 }
 function ctlSharpes(sym, C, avgHold, seeds) { const out = []; for (let s = 1; s <= seeds; s++) { let rs = s * 7919 + 13; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; }; let p = 1; const pos = C.map(() => { if (rnd() < 1 / avgHold) p = -p; return p; }); const x = scaled(sym, pos, C); out.push(stat(x.net.map((q) => q.ret), x.pp).sharpe); } return out.sort((a, b) => a - b); }
@@ -36,7 +36,7 @@ async function loadCrypto(sym) { const sy = sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHU
   const today = Math.floor(now / DAY) * DAY; return out.filter((b) => b.t < today); }
 async function loadCached(sym) { const { day } = require('./lib/data'); const to = new Date(); to.setUTCHours(0, 0, 0, 0); const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - 24); const out = [];
   for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) { let bars = []; try { bars = await day(sym, new Date(d), { cacheOnly: true }); } catch {} if (bars.length < 60) continue; out.push({ t: +d, h: Math.max(...bars.map((b) => b.bh)), l: Math.min(...bars.map((b) => b.bl)), c: bars[bars.length - 1].bc }); } return out; }
-module.exports = { RULES, scaled, stat };
+module.exports = { RULES, scaled, stat, ctlSharpes };
 if (require.main === module) (async () => {
   const DATA = path.join(__dirname, 'data'); fs.mkdirSync(DATA, { recursive: true }); const res = { generatedAt: Date.now(), markets: {}, portfolio: {} }; const series = {};
   for (const sym of ['BTCUSD', 'ETHUSD', 'XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY']) {
