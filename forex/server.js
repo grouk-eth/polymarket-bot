@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
-const { ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, NOBT, FIXSET } = require('./lib/strategies');
-const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', ...DAILY]; // experiments are paper/backtest only
+const { RISKCFG, ALL, PAPER, PAPER_ONLY, ALLX, BT, DAILY, NOBT, FIXSET } = require('./lib/strategies');
+const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 
@@ -33,7 +33,7 @@ function log(type, msg) { S.decisions.unshift({ t: Date.now(), type, msg }); if 
 
 // Trades whose record is known to be affected by the restart re-fill bug fixed on 2026-12-07 (entry moved to a later bar). Shown with a NOTE tag; keep them out of PASS counts.
 const TAINT = { 'trend15@1796632260000': 'Entry moved by a server restart: the real signal fill was 3788.46 (08:15 UTC); the record shows 3793.62 (08:31 bar). Do not count in the PASS statistics.' };
-const ACTIVE = ['XAUUSD']; // the desk trades and shows gold only
+const ACTIVE = ['XAUUSD', 'BTCUSD', 'ETHUSD']; // gold (all the intraday tests) + BTC/ETH (only the daily trend test dtrend60 trades them)
 // One-time fresh start (gold only): the old state is kept as a file next to state.json, then paper results, open positions and the log start empty.
 if (!S.goldFresh) {
   try { fs.writeFileSync(path.join(DATA, `state-archive-${Date.now()}.json`), JSON.stringify(S)); } catch {}
@@ -88,6 +88,7 @@ let E = null; let warm = false; let WARM_AT = 0; let GAP = [];
 // positions the history replay would have opened (before the bot ran, or while it was down) are dropped, never shown as trades.
 function keepOpen() { if (!E) return; S.openPos = [...E.open.values()].filter((p) => p.live).map((p) => JSON.parse(JSON.stringify(p))); save(); } const lastBar = {};
 function newEngine() {
+  RISKCFG.riskPct = S.config.riskPct;
   const e = new Engine({ balance: S.config.paperBalance, riskPct: S.config.riskPct, costs: ex ? 'real' : S.config.costs, strategies: PAPER, only: PAPER_ONLY, symbols: ACTIVE }); // Exness feed already carries the real bid/ask: add only the Raw Spread commission, no assumed spread on top
   e.onFill = () => { if (warm) keepOpen(); }; // a restart between fill and the next saved event used to re-fill the position on a later bar (different entry); now the filled state is saved at once
   e.onSignal = (sig) => { if (warm) { const p = E && E.open.get(sig.sym + sig.strategy); if (p) { p.live = true; keepOpen(); } log('signal', `${ALL[sig.strategy]().name}: ${sig.side.toUpperCase()} ${sig.sym} SL ${fmt(sig.sym, sig.sl)} TP ${fmt(sig.sym, sig.tp)}`); liveOpen(sig); } };
@@ -113,6 +114,13 @@ async function warmBars(s, to) {
   if (s !== 'XAUUSD') for (let d = 21; d >= 7; d--) out.push(...await histDay(s, new Date(day0 - d * 864e5), { cacheOnly: true })); // gold here is futures, never mix with spot history
   out.push(...await yahoo.candles(s, new Date(to - 6 * 864e5), to)); return out;
 }
+// Daily bars from Binance for the slow trend test (complete UTC days only).
+async function binDaily(s, days) {
+  const sy = s === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT'; const day0 = Date.now() - (Date.now() % 864e5);
+  const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${sy}&interval=1d&startTime=${day0 - days * 864e5}&limit=1000`, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error('Binance ' + r.status); const k = await r.json();
+  return k.filter((x) => x[0] < day0).map((x) => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] }));
+}
 async function warmup() {
   const fn = feedName(); if (fn === 'none') return; X.feed = fn;
   E = newEngine(); warm = false; GAP = [];
@@ -124,6 +132,7 @@ async function warmup() {
   // daily-trend strategies need 60-120 days of daily bars; Exness serves M1 only, so earlier days come from Yahoo daily (gold = COMEX futures, used for returns/ATR only)
   const dly = DAILY.filter((k) => PAPER.includes(k)); // daily strategies that are currently in paper (none: gold-only paper trading)
   if (dly.length) for (const s of ['BTCUSD', 'ETHUSD', 'XAUUSD']) { try { const rows = (await yahoo.daily(s, 200)).filter((b) => b.t < Date.now() - (Date.now() % 864e5)); for (const k of dly) E.st[s + k].seed(rows); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
+  if (PAPER.includes('dtrend60')) for (const s of ['BTCUSD', 'ETHUSD']) { try { const rows = await binDaily(s, 150); E.st[s + 'dtrend60'].seed(rows); log('paper', `dtrend60 ${s}: seeded ${rows.length} daily bars`); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
   const merged = [];
   for (const s of ACTIVE) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
   merged.sort((x, y) => x[0] - y[0]);
@@ -174,7 +183,7 @@ function liveGold() {
   let wait = 5000;
   const step = async () => {
     try {
-      if (ex && warm) for (const s of ACTIVE) {
+      if (ex && warm) for (const s of ['XAUUSD']) {
         const to = new Date(), bars = await ex.candles(X.symbolMap[s], new Date(to.getTime() - 180000), to), c = bars[bars.length - 1];
         if (c) LIVEQ[s] = { bid: c.bc, ask: c.ac, t: c.t, at: Date.now() };
         wait = c && Date.now() - c.t < 150000 ? 5000 : 30000; // market closed: ease off
@@ -289,7 +298,7 @@ http.createServer(async (req, res) => {
       for (const k of ['riskPct', 'paperBalance', 'maxLots', 'dailyLossUsd']) if (b[k] != null && Number.isFinite(Number(b[k])) && Number(b[k]) >= 0) c[k] = Number(b[k]);
       if (['standard', 'raw', 'stress'].includes(b.costs)) c.costs = b.costs;
       if (b.live && typeof b.live === 'object') for (const s of Object.keys(ALL)) if (!NOLIVE.includes(s) && typeof b.live[s] === 'boolean') c.live[s] = LIVE_ALLOWED && b.live[s];
-      c.riskPct = Math.min(c.riskPct, 2); log('admin', 'Settings updated'); save(); return send(res, 200, { ok: true });
+      c.riskPct = Math.min(c.riskPct, 2); RISKCFG.riskPct = c.riskPct; log('admin', 'Settings updated'); save(); return send(res, 200, { ok: true });
     }
     if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
     if (act === 'backtest') { const sets = SETS.includes(b.set) ? [b.set] : SETS; const m = Math.max(1, Math.min(60, Number(b.months) || 24)), cs = ['raw', 'stress'].includes(b.costs) ? b.costs : 'standard'; const started = sets.filter((k) => startBacktest(m, cs, k)); return send(res, started.length ? 200 : 409, started.length ? { ok: true, started } : { error: 'Backtest already running' }); }
