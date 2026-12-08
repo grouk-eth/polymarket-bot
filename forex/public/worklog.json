@@ -1,6 +1,10 @@
 {
-"updated": "2026-12-07",
+"updated": "2026-12-08",
 "done": [
+{
+"d": "12-08",
+"t": "First daily-trend signals: dtrend60 and ddonch55 opened SHORT on BTC (0.03 @47,402) and ETH (1.11 @1,441.75), as previewed. Notional ~14-16% of equity (vol target). Forward test started."
+},
 {
 "d": "12-07",
 "t": "Paper result: xovl gold BUY hit TP, +$603.76 (+6.2R) in 10 min. Not representative: fill gapped 3 below signal at the 22:00 break, so SL was $2.08 / TP $12.9 (not 5/10). One trade proves nothing."
@@ -28,9 +32,9 @@
 ],
 "pending": [
 "Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
-"Wait for first trades: xovl (22:00 UTC), dtrend60/ddonch55 (daily 00:00 UTC)",
 "Gmail / social assistant stages 2-3: waiting for owner answers",
 "Regime check 2018-2024: blocked by Dukascopy rate limit",
-"Live trading stays OFF until owner commands it"
+"Live trading stays OFF until owner commands it",
+"Let dtrend60/ddonch55 run; judge only after months, not trades (forward stop rule: -ve return and >25% drawdown at 12 months)"
 ]
 }
