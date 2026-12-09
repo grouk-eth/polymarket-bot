@@ -3,6 +3,10 @@
 "done": [
 {
 "d": "12-09",
+"t": "Paper result: xrandom60 (gold random CONTROL) SELL hit TP, +$154.70 (+2.0R). Control account 10,118. Random entries beat all 4 trend accounts over the same days (gold fell ~$50)."
+},
+{
+"d": "12-09",
 "t": "Paper result: trend and trend30 gold BUY (same signal) both hit SL at the same bar, -$97.13 and -$92.02. Gold trend-following BUY now 10 trades, 0 wins. Stop recommended, awaiting owner."
 },
 {
