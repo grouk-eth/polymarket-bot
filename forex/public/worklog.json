@@ -3,6 +3,10 @@
 "done": [
 {
 "d": "12-09",
+"t": "Paper result: trend5 gold BUY hit TP, +$194.57 (+2.0R) after 15 min: first trend-following win in 11 trades. Account 10,004. One win does not change the verdict."
+},
+{
+"d": "12-09",
 "t": "Paper result: xrandom60 (gold random CONTROL) SELL hit TP, +$154.70 (+2.0R). Control account 10,118. Random entries beat all 4 trend accounts over the same days (gold fell ~$50)."
 },
 {
