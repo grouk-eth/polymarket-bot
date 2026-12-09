@@ -3,6 +3,10 @@
 "done": [
 {
 "d": "12-09",
+"t": "Paper result: xpierce60 gold SELL hit SL, -$84.98 (-1.0R). Account 9,915."
+},
+{
+"d": "12-09",
 "t": "Paper result: xrandom60 (gold random-entry CONTROL) SELL closed by time stop after ~48h, -$37.06 (-0.37R). Control account 9,963."
 },
 {
