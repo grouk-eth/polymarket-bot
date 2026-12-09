@@ -3,6 +3,10 @@
 "done": [
 {
 "d": "12-09",
+"t": "Paper result: xrandom60 (gold random-entry CONTROL) SELL closed by time stop after ~48h, -$37.06 (-0.37R). Control account 9,963."
+},
+{
+"d": "12-09",
 "t": "Paper result: trend5 gold BUY hit SL in 1 minute, -$93.82 (-1.0R). Gold trend-following BUY now 6 trades, 0 wins (trend, trend30 x2, trend15 x2, trend5)."
 },
 {
