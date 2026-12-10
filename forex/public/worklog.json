@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-10",
+   "t": "Batch 8 (pre-registered): crypto cross-coin momentum, 10 coins, weekly rebalance, LB 14/28/56, long-short and long-only top 3: 6/6 FAIL. Best: LS_14 (Sharpe 0.66, t 1.93, uncorrelated with BTC, beats random controls) but t below the 2.8 bar, last 2 years negative, funding/borrow and survivorship not included. Long-only versions are mostly BTC beta (corr 0.7) and do not beat random-3-coin controls. Not on paper."
+  },
+  {
+   "d": "2026-12-10",
    "t": "Batch 7 (pre-registered): gold DAILY trend on 6 years of PAXG (4 rules) all FAIL (Sharpe 0.46-0.97, t 1.1-2.4, first half 2020-23 flat/negative, all profit from the 2024-26 rally, not above random controls). ETH/BTC ratio reversion FAIL (Sharpe -0.66, t -2.0, loses in 8 of 10 years). Nothing added to paper; regime check for gold answered: it does not hold outside the rally."
   },
   {
