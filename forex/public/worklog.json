@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-10",
+   "t": "Stopped the 4 gold trend accounts (trend, trend5, trend15, trend30): 14 closed trades, 1 win / 13 stop-outs, copies of one signal. They no longer trade; history and final balances stay visible, marked stopped. Other experiments (xpierce60, xsoldiers15, xdouble60, xrandom60, xovl) and BTC/ETH dtrend60/ddonch55 keep running."
+  },
+  {
+   "d": "2026-12-10",
    "t": "Bounce/mean-reversion test (BTC+ETH daily, 2017-now, pre-registered, 300 random controls): RSI2 dip-buy FAIL (Sharpe -1.46 BTC / -0.97 ETH), Bollinger-band reversion FAIL (-0.88 / -0.85). Short momentum: mom10 FAIL both, mom20 PASS BTC only (Sharpe 1.05, t 3.19) but FAIL ETH (t 1.79). Nothing added to paper: dip-buying loses in crypto history; mom20 is not consistent across markets."
   },
   {
