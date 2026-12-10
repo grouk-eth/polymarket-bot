@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-10",
+   "t": "Batch 7 (pre-registered): gold DAILY trend on 6 years of PAXG (4 rules) all FAIL (Sharpe 0.46-0.97, t 1.1-2.4, first half 2020-23 flat/negative, all profit from the 2024-26 rally, not above random controls). ETH/BTC ratio reversion FAIL (Sharpe -0.66, t -2.0, loses in 8 of 10 years). Nothing added to paper; regime check for gold answered: it does not hold outside the rally."
+  },
+  {
+   "d": "2026-12-10",
    "t": "NY session reversal, evening-India reading (08:00 New York = 6:30 PM IST winter / 5:30 PM IST summer, DST aware): last 24 months positive but not distinguishable from random-direction controls (t 0.5-0.8); out-of-sample 2020-08 to 2024-12 (273 trades 5m, 187 trades 15m): all 4 variants negative (PF 0.84-0.93, t -0.5 to -1.3). Reject, not on paper. PAXG 1m proxy used (Dukascopy 429)."
   },
   {
@@ -109,7 +113,6 @@
  "pending": [
   "Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
   "Gmail / social assistant stages 2-3: waiting for owner answers",
-  "Regime check 2018-2024: blocked by Dukascopy rate limit",
   "Live trading stays OFF until owner commands it",
   "Let dtrend60/ddonch55 run; judge only after months, not trades (forward stop rule: -ve return and >25% drawdown at 12 months)"
  ]
