@@ -8,6 +8,7 @@
 // 4) stop: 10 pips ($1.00) beyond the reversal candle's extreme. Skip when the stop distance is above $8. Target: fixed 100 pips ($10, variant t100) or 200 pips ($20, variant t200). Time stop 8 h.
 // Fills: buys at ask, sells at bid, stops/targets checked on the bid/ask side that would trigger them, stop wins if both hit in the same minute. Cost: ask = bid + $0.05 plus $3.50 per lot per side (= $0.07 per oz round trip).
 // ADDED LATER, before its result: ny0800 = 08:00 New York time (DST aware) = the forex New York session open = 6:30 PM IST in winter, 5:30 PM IST in summer (the user's "evening NY session open"). Run with ONLY=ny0800, same rules, 4 new tests (16 in total now, threshold stays t > 3.0).
+// OUT-OF-SAMPLE RUN, criteria fixed before it: ONLY=ny0800 START=2019-10-01 END=2024-12-10 (the older PAXG history, never looked at). Same rules, no tuning. Counts as confirmation only if, on that older period, the 5-minute variants have >= 100 trades, PF > 1.1, t > 2.5 and the total beats the best of their 3 controls; 15-minute variants are judged the same but need >= 60 trades.
 // 3 sessions x 2 TF x 2 targets = 12 real tests. CONTROL per real test (3 seeds): same entry bar, RANDOM direction, same stop distance and target distance.
 // Selection = first 75% of the period (>= 30 trades, PF > 1.1, t > 3.0 because of 12 tests), hold-out = last 25% must have return > 0 and PF > 1, and the real test must beat the best of its 3 controls on selection. PASS needs all of these.
 // DATA CHANGE (decided before any result): Dukascopy answers 429 from this machine, so the 1-minute bars are PAXGUSDT from Binance (gold-backed token, tracks spot gold within ~0.5%, trades 24/7, thinner than spot in quiet hours). Rules above are unchanged; ask = bid + $0.05 as before.
@@ -32,10 +33,10 @@ function simulate(m1, i0, side, sl, tp) { // enter at m1[i0] open
 const stat = (tr) => { const n = tr.length; if (!n) return { n: 0, ret: 0, pf: 0, t: 0, win: 0, avgR: 0 }; const p = tr.map((x) => x.pnl), s = p.reduce((a, b) => a + b, 0), m = s / n; const sd = Math.sqrt(p.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, n - 1)) || 1e-9;
   const gw = p.filter((x) => x > 0).reduce((a, b) => a + b, 0), gl = -p.filter((x) => x < 0).reduce((a, b) => a + b, 0); return { n, ret: s, pf: gl ? gw / gl : 99, t: m / (sd / Math.sqrt(n)), win: p.filter((x) => x > 0).length / n, avgR: tr.reduce((a, x) => a + x.r, 0) / n }; };
 (async () => {
-  const to = new Date(); to.setUTCHours(0, 0, 0, 0); const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - 24);
+  let to = new Date(); to.setUTCHours(0, 0, 0, 0); let from = new Date(to); from.setUTCMonth(from.getUTCMonth() - 24); if (process.env.START) { from = new Date(process.env.START + 'T00:00:00Z'); to = new Date(process.env.END + 'T00:00:00Z'); }
   const DATA = path.join(__dirname, 'data'); const prog = (o) => fs.writeFileSync(path.join(DATA, 'rrnyrev-progress.json'), JSON.stringify({ ...o, t: Date.now() }));
   const days = []; for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) days.push(new Date(d));
-  const all = []; let miss = 0; const zlib = require('zlib'); const cf = path.join(DATA, 'cache', 'paxg-1m.json.gz');
+  const all = []; let miss = 0; const zlib = require('zlib'); const cf = path.join(DATA, 'cache', process.env.START ? 'paxg-1m-' + process.env.START + '.json.gz' : 'paxg-1m.json.gz');
   try { for (const b of JSON.parse(zlib.gunzipSync(fs.readFileSync(cf)))) all.push(b); } catch {
     for (let f = from.getTime(), n = 0; f < to.getTime(); f += 1000 * MIN, n++) { let k = null; for (let a = 0; a < 6 && !k; a++) { try { const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1m&startTime=${f}&endTime=${Math.min(f + 1000 * MIN, to.getTime()) - 1}&limit=1000`, { signal: AbortSignal.timeout(20000) }); if (r.ok) k = await r.json(); else await new Promise((q) => setTimeout(q, 2000 * (a + 1))); } catch { await new Promise((q) => setTimeout(q, 2000)); } }
       if (!k) { miss++; continue; } for (const x of k) { const o = +x[1], h = +x[2], l = +x[3], c = +x[4]; all.push({ t: x[0], bo: o, bh: h, bl: l, bc: c, ao: o + 0.05, ah: h + 0.05, al: l + 0.05, ac: c + 0.05, nt: x[8] }); }
@@ -64,5 +65,5 @@ const stat = (tr) => { const n = tr.length; if (!n) return { n: 0, ret: 0, pf: 0
     const cs = R.ctl.map((c) => stat(c.filter((x) => x.t < split)).ret); const bestCtl = Math.max(...cs);
     out.tests[T.id] = { n: A.n, ret: A.ret, pf: A.pf, t: A.t, win: A.win, avgR: A.avgR, selN: S.n, selRet: S.ret, selPf: S.pf, selT: S.t, holdN: H.n, holdRet: H.ret, holdPf: H.pf, longShare: R.real.filter((x) => x.side === 'buy').length / (A.n || 1), ctlSelRet: cs, ctlAllRet: R.ctl.map((c) => stat(c).ret),
       pass: S.n >= 30 && S.pf > 1.1 && S.t > 3.0 && H.ret > 0 && H.pf > 1 && S.ret > bestCtl }; }
-  fs.writeFileSync(path.join(DATA, process.env.ONLY ? 'rrnyrev-' + process.env.ONLY + '.json' : 'rrnyrev.json'), JSON.stringify(out)); prog({ done: 'finished', miss }); console.log('FINISHED');
+  fs.writeFileSync(path.join(DATA, process.env.ONLY ? 'rrnyrev-' + process.env.ONLY + (process.env.START ? '-old' : '') + '.json' : 'rrnyrev.json'), JSON.stringify(out)); prog({ done: 'finished', miss }); console.log('FINISHED');
 })().catch((e) => { console.error(e); process.exit(1); });
