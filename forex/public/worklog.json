@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-10",
+   "t": "Batch 9 (pre-registered): faster trend on BTC/ETH, 4-hour bars, lookback 1/3/7 days: 6/6 FAIL. 1-day and 3-day versions lose after costs (1-day: Sharpe -1.35/-1.06, cost drag 12-16%/yr, ~440 flips/yr). 7-day versions: Sharpe 0.62/0.68 (t 1.9/2.1) and they beat random controls, but the second half of the sample is ~0 (Sharpe 0.1). Speed does not help: the edge lives at multi-day horizons and costs eat the fast ones. Not on paper."
+  },
+  {
+   "d": "2026-12-10",
    "t": "Cross-coin momentum L/S 14d put on PAPER as a TEST account (owner's decision; it did NOT pass the pre-registered bar: t 1.93 vs 2.8). Virtual basket on daily Binance closes: every 7 days rank 10 coins by 14-day return, long top 3 / short bottom 3, 10% vol target, 0.15% cost; shorts' funding not included. Own panel on the dashboard. Paper only, no orders."
   },
   {
