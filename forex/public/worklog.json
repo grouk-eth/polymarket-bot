@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-10",
+   "t": "Session-reversal test (side move, then strong 5/15m reversal candle, SL 10 pips beyond it, TP 100/200 pips; 3 session readings incl. 6:30 IST = 01:00 UTC, 13:00 UTC and NY open; 24 months, PAXG 1m proxy because Dukascopy gives 429): 12/12 tests FAIL. Win rate only 20-39%, no test positive on the selection period with t>0, real results no better than random-direction controls. Not added to paper."
+  },
+  {
+   "d": "2026-12-10",
    "t": "Stopped the 4 gold trend accounts (trend, trend5, trend15, trend30): 14 closed trades, 1 win / 13 stop-outs, copies of one signal. They no longer trade; history and final balances stay visible, marked stopped. Other experiments (xpierce60, xsoldiers15, xdouble60, xrandom60, xovl) and BTC/ETH dtrend60/ddonch55 keep running."
   },
   {
