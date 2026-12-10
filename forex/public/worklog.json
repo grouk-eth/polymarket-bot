@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-10",
+   "t": "NY session reversal, evening-India reading (08:00 New York = 6:30 PM IST winter / 5:30 PM IST summer, DST aware): last 24 months positive but not distinguishable from random-direction controls (t 0.5-0.8); out-of-sample 2020-08 to 2024-12 (273 trades 5m, 187 trades 15m): all 4 variants negative (PF 0.84-0.93, t -0.5 to -1.3). Reject, not on paper. PAXG 1m proxy used (Dukascopy 429)."
+  },
+  {
+   "d": "2026-12-10",
    "t": "Session-reversal test (side move, then strong 5/15m reversal candle, SL 10 pips beyond it, TP 100/200 pips; 3 session readings incl. 6:30 IST = 01:00 UTC, 13:00 UTC and NY open; 24 months, PAXG 1m proxy because Dukascopy gives 429): 12/12 tests FAIL. Win rate only 20-39%, no test positive on the selection period with t>0, real results no better than random-direction controls. Not added to paper."
   },
   {
