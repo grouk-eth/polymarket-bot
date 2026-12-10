@@ -9,6 +9,7 @@
 // Fills: buys at ask, sells at bid, stops/targets checked on the bid/ask side that would trigger them, stop wins if both hit in the same minute. Cost: ask = bid + $0.05 plus $3.50 per lot per side (= $0.07 per oz round trip).
 // 3 sessions x 2 TF x 2 targets = 12 real tests. CONTROL per real test (3 seeds): same entry bar, RANDOM direction, same stop distance and target distance.
 // Selection = first 75% of the period (>= 30 trades, PF > 1.1, t > 3.0 because of 12 tests), hold-out = last 25% must have return > 0 and PF > 1, and the real test must beat the best of its 3 controls on selection. PASS needs all of these.
+// DATA CHANGE (decided before any result): Dukascopy answers 429 from this machine, so the 1-minute bars are PAXGUSDT from Binance (gold-backed token, tracks spot gold within ~0.5%, trades 24/7, thinner than spot in quiet hours). Rules above are unchanged; ask = bid + $0.05 as before.
 // Writes data/rrnyrev.json. Nothing here touches paper trading.
 'use strict';
 const fs = require('fs'); const path = require('path');
@@ -33,8 +34,12 @@ const stat = (tr) => { const n = tr.length; if (!n) return { n: 0, ret: 0, pf: 0
   const to = new Date(); to.setUTCHours(0, 0, 0, 0); const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - 24);
   const DATA = path.join(__dirname, 'data'); const prog = (o) => fs.writeFileSync(path.join(DATA, 'rrnyrev-progress.json'), JSON.stringify({ ...o, t: Date.now() }));
   const days = []; for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) days.push(new Date(d));
-  const all = []; let miss = 0;
-  for (const [i, d] of days.entries()) { try { for (const b of await day('XAUUSD', d)) all.push(b); } catch { miss++; } if (i % 10 === 0) prog({ done: i + 1, total: days.length, miss }); }
+  const all = []; let miss = 0; const zlib = require('zlib'); const cf = path.join(DATA, 'cache', 'paxg-1m.json.gz');
+  try { for (const b of JSON.parse(zlib.gunzipSync(fs.readFileSync(cf)))) all.push(b); } catch {
+    for (let f = from.getTime(), n = 0; f < to.getTime(); f += 1000 * MIN, n++) { let k = null; for (let a = 0; a < 6 && !k; a++) { try { const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1m&startTime=${f}&endTime=${Math.min(f + 1000 * MIN, to.getTime()) - 1}&limit=1000`, { signal: AbortSignal.timeout(20000) }); if (r.ok) k = await r.json(); else await new Promise((q) => setTimeout(q, 2000 * (a + 1))); } catch { await new Promise((q) => setTimeout(q, 2000)); } }
+      if (!k) { miss++; continue; } for (const x of k) { const o = +x[1], h = +x[2], l = +x[3], c = +x[4]; all.push({ t: x[0], bo: o, bh: h, bl: l, bc: c, ao: o + 0.05, ah: h + 0.05, al: l + 0.05, ac: c + 0.05, nt: x[8] }); }
+      if (n % 20 === 0) prog({ chunk: n, bars: all.length, miss }); await new Promise((q) => setTimeout(q, 200)); }
+    fs.writeFileSync(cf, zlib.gzipSync(JSON.stringify(all))); }
   const t0g = all[0].t, split = from.getTime() + (to - from) * 0.75;
   const m1 = all; const idxAt = new Map(); m1.forEach((b, i) => idxAt.set(b.t, i));
   const firstIdx = (t) => { let lo = 0, hi = m1.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (m1[mid].t < t) lo = mid + 1; else hi = mid; } return lo; };
