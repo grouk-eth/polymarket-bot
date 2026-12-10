@@ -1,100 +1,104 @@
 {
-"updated": "2026-12-10",
-"done": [
-{
-"d": "12-10",
-"t": "Paper result: trend15 gold BUY hit SL, -$92.72 (-1.0R). Gold trend-following BUY now 14 trades: 1 win, 13 SL. Stop recommended, awaiting owner."
-},
-{
-"d": "12-10",
-"t": "Paper result: trend and trend30 gold BUY (same signal) both hit SL, -$55.14 and -$54.65. Gold trend-following BUY now 13 trades: 1 win, 12 SL. Stop recommended, awaiting owner."
-},
-{
-"d": "12-09",
-"t": "Paper result: trend5 gold BUY hit TP, +$194.57 (+2.0R) after 15 min: first trend-following win in 11 trades. Account 10,004. One win does not change the verdict."
-},
-{
-"d": "12-09",
-"t": "Paper result: xrandom60 (gold random CONTROL) SELL hit TP, +$154.70 (+2.0R). Control account 10,118. Random entries beat all 4 trend accounts over the same days (gold fell ~$50)."
-},
-{
-"d": "12-09",
-"t": "Paper result: trend and trend30 gold BUY (same signal) both hit SL at the same bar, -$97.13 and -$92.02. Gold trend-following BUY now 10 trades, 0 wins. Stop recommended, awaiting owner."
-},
-{
-"d": "12-09",
-"t": "Paper result: trend15 gold BUY hit SL, -$94.74 (-1.0R). Gold trend-following BUY now 8 trades, 0 wins. Stop recommended, awaiting owner."
-},
-{
-"d": "12-09",
-"t": "Paper result: trend5 gold BUY hit SL after 21 min, -$97.09 (-1.0R). Gold trend-following BUY now 7 trades, 0 wins."
-},
-{
-"d": "12-09",
-"t": "Paper result: xpierce60 gold SELL hit SL, -$84.98 (-1.0R). Account 9,915."
-},
-{
-"d": "12-09",
-"t": "Paper result: xrandom60 (gold random-entry CONTROL) SELL closed by time stop after ~48h, -$37.06 (-0.37R). Control account 9,963."
-},
-{
-"d": "12-09",
-"t": "Paper result: trend5 gold BUY hit SL in 1 minute, -$93.82 (-1.0R). Gold trend-following BUY now 6 trades, 0 wins (trend, trend30 x2, trend15 x2, trend5)."
-},
-{
-"d": "12-09",
-"t": "Paper result: trend15 gold BUY hit SL again, -$93.72 (-1.0R). Gold trend-following BUY: 5 trades (trend, trend30 x2, trend15 x2), 0 wins. Awaiting owner decision to stop them."
-},
-{
-"d": "12-09",
-"t": "Paper result: trend30 gold BUY hit SL again, -$81.54 (-1.0R). trend30 now 0 wins from 2 trades, account 9,821."
-},
-{
-"d": "12-08",
-"t": "Paper result: xovl gold BUY (clean 5/10 geometry) hit SL in 5 min, -$106.66 (-1.0R). xovl now 2 trades, net +$497; first trade's +$604 was a fill-gap distortion."
-},
-{
-"d": "12-08",
-"t": "Paper result: trend15 gold BUY hit SL, -$98.05 (-1.0R). Account 9,902."
-},
-{
-"d": "12-08",
-"t": "Paper result: trend30 gold BUY hit SL, -$97.24 (-1.0R). Account 9,903."
-},
-{
-"d": "12-08",
-"t": "First daily-trend signals: dtrend60 and ddonch55 opened SHORT on BTC (0.03 @47,402) and ETH (1.11 @1,441.75), as previewed. Notional ~14-16% of equity (vol target). Forward test started."
-},
-{
-"d": "12-07",
-"t": "Paper result: xovl gold BUY hit TP, +$603.76 (+6.2R) in 10 min. Not representative: fill gapped 3 below signal at the 22:00 break, so SL was $2.08 / TP $12.9 (not 5/10). One trade proves nothing."
-},
-{
-"d": "12-07",
-"t": "Paper result: xsoldiers15 gold SELL hit SL, -$84.58 (-1.0R). Account 9,915. Open: xrandom60 sell."
-},
-{
-"d": "12-07",
-"t": "Jarvis AI trader built (paper only, OFF until ANTHROPIC_API_KEY set). Guardrails tested offline: SL/TP limits, 4 trades/day, -3% daily stop, 1 position."
-},
-{
-"d": "12-07",
-"t": "Telegram assistant stage 1 built (alerts, /status /open /trades /jarvis, chat, 08:00 Dubai report). Dormant until TELEGRAM_BOT_TOKEN set. Cannot trade."
-},
-{
-"d": "12-07",
-"t": "Daily trend BTC/ETH (dtrend60, ddonch55) on paper. Backtest PASS; forward record just started."
-},
-{
-"d": "12-07",
-"t": "Gold intraday research: SMC, 34 patterns, session breakouts, fixed 50/100, breakout+retest all REJECTED (0 passes)."
-}
-],
-"pending": [
-"Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
-"Gmail / social assistant stages 2-3: waiting for owner answers",
-"Regime check 2018-2024: blocked by Dukascopy rate limit",
-"Live trading stays OFF until owner commands it",
-"Let dtrend60/ddonch55 run; judge only after months, not trades (forward stop rule: -ve return and >25% drawdown at 12 months)"
-]
+ "updated": "2026-12-10 04:06",
+ "done": [
+  {
+   "d": "2026-12-10",
+   "t": "Bounce/mean-reversion test (BTC+ETH daily, 2017-now, pre-registered, 300 random controls): RSI2 dip-buy FAIL (Sharpe -1.46 BTC / -0.97 ETH), Bollinger-band reversion FAIL (-0.88 / -0.85). Short momentum: mom10 FAIL both, mom20 PASS BTC only (Sharpe 1.05, t 3.19) but FAIL ETH (t 1.79). Nothing added to paper: dip-buying loses in crypto history; mom20 is not consistent across markets."
+  },
+  {
+   "d": "12-10",
+   "t": "Paper result: trend15 gold BUY hit SL, -$92.72 (-1.0R). Gold trend-following BUY now 14 trades: 1 win, 13 SL. Stop recommended, awaiting owner."
+  },
+  {
+   "d": "12-10",
+   "t": "Paper result: trend and trend30 gold BUY (same signal) both hit SL, -$55.14 and -$54.65. Gold trend-following BUY now 13 trades: 1 win, 12 SL. Stop recommended, awaiting owner."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: trend5 gold BUY hit TP, +$194.57 (+2.0R) after 15 min: first trend-following win in 11 trades. Account 10,004. One win does not change the verdict."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: xrandom60 (gold random CONTROL) SELL hit TP, +$154.70 (+2.0R). Control account 10,118. Random entries beat all 4 trend accounts over the same days (gold fell ~$50)."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: trend and trend30 gold BUY (same signal) both hit SL at the same bar, -$97.13 and -$92.02. Gold trend-following BUY now 10 trades, 0 wins. Stop recommended, awaiting owner."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: trend15 gold BUY hit SL, -$94.74 (-1.0R). Gold trend-following BUY now 8 trades, 0 wins. Stop recommended, awaiting owner."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: trend5 gold BUY hit SL after 21 min, -$97.09 (-1.0R). Gold trend-following BUY now 7 trades, 0 wins."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: xpierce60 gold SELL hit SL, -$84.98 (-1.0R). Account 9,915."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: xrandom60 (gold random-entry CONTROL) SELL closed by time stop after ~48h, -$37.06 (-0.37R). Control account 9,963."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: trend5 gold BUY hit SL in 1 minute, -$93.82 (-1.0R). Gold trend-following BUY now 6 trades, 0 wins (trend, trend30 x2, trend15 x2, trend5)."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: trend15 gold BUY hit SL again, -$93.72 (-1.0R). Gold trend-following BUY: 5 trades (trend, trend30 x2, trend15 x2), 0 wins. Awaiting owner decision to stop them."
+  },
+  {
+   "d": "12-09",
+   "t": "Paper result: trend30 gold BUY hit SL again, -$81.54 (-1.0R). trend30 now 0 wins from 2 trades, account 9,821."
+  },
+  {
+   "d": "12-08",
+   "t": "Paper result: xovl gold BUY (clean 5/10 geometry) hit SL in 5 min, -$106.66 (-1.0R). xovl now 2 trades, net +$497; first trade's +$604 was a fill-gap distortion."
+  },
+  {
+   "d": "12-08",
+   "t": "Paper result: trend15 gold BUY hit SL, -$98.05 (-1.0R). Account 9,902."
+  },
+  {
+   "d": "12-08",
+   "t": "Paper result: trend30 gold BUY hit SL, -$97.24 (-1.0R). Account 9,903."
+  },
+  {
+   "d": "12-08",
+   "t": "First daily-trend signals: dtrend60 and ddonch55 opened SHORT on BTC (0.03 @47,402) and ETH (1.11 @1,441.75), as previewed. Notional ~14-16% of equity (vol target). Forward test started."
+  },
+  {
+   "d": "12-07",
+   "t": "Paper result: xovl gold BUY hit TP, +$603.76 (+6.2R) in 10 min. Not representative: fill gapped 3 below signal at the 22:00 break, so SL was $2.08 / TP $12.9 (not 5/10). One trade proves nothing."
+  },
+  {
+   "d": "12-07",
+   "t": "Paper result: xsoldiers15 gold SELL hit SL, -$84.58 (-1.0R). Account 9,915. Open: xrandom60 sell."
+  },
+  {
+   "d": "12-07",
+   "t": "Jarvis AI trader built (paper only, OFF until ANTHROPIC_API_KEY set). Guardrails tested offline: SL/TP limits, 4 trades/day, -3% daily stop, 1 position."
+  },
+  {
+   "d": "12-07",
+   "t": "Telegram assistant stage 1 built (alerts, /status /open /trades /jarvis, chat, 08:00 Dubai report). Dormant until TELEGRAM_BOT_TOKEN set. Cannot trade."
+  },
+  {
+   "d": "12-07",
+   "t": "Daily trend BTC/ETH (dtrend60, ddonch55) on paper. Backtest PASS; forward record just started."
+  },
+  {
+   "d": "12-07",
+   "t": "Gold intraday research: SMC, 34 patterns, session breakouts, fixed 50/100, breakout+retest all REJECTED (0 passes)."
+  }
+ ],
+ "pending": [
+  "Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
+  "Gmail / social assistant stages 2-3: waiting for owner answers",
+  "Regime check 2018-2024: blocked by Dukascopy rate limit",
+  "Live trading stays OFF until owner commands it",
+  "Let dtrend60/ddonch55 run; judge only after months, not trades (forward stop rule: -ve return and >25% drawdown at 12 months)"
+ ]
 }

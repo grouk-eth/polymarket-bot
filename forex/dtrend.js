@@ -36,7 +36,7 @@ async function loadCrypto(sym) { const sy = sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHU
   const today = Math.floor(now / DAY) * DAY; return out.filter((b) => b.t < today); }
 async function loadCached(sym) { const { day } = require('./lib/data'); const to = new Date(); to.setUTCHours(0, 0, 0, 0); const from = new Date(to); from.setUTCMonth(from.getUTCMonth() - 24); const out = [];
   for (const d = new Date(from); d < to; d.setUTCDate(d.getUTCDate() + 1)) { let bars = []; try { bars = await day(sym, new Date(d), { cacheOnly: true }); } catch {} if (bars.length < 60) continue; out.push({ t: +d, h: Math.max(...bars.map((b) => b.bh)), l: Math.min(...bars.map((b) => b.bl)), c: bars[bars.length - 1].bc }); } return out; }
-module.exports = { RULES, scaled, stat, ctlSharpes };
+module.exports = { RULES, scaled, stat, ctlSharpes, loadCrypto };
 if (require.main === module) (async () => {
   const DATA = path.join(__dirname, 'data'); fs.mkdirSync(DATA, { recursive: true }); const res = { generatedAt: Date.now(), markets: {}, portfolio: {} }; const series = {};
   for (const sym of ['BTCUSD', 'ETHUSD', 'XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY']) {
