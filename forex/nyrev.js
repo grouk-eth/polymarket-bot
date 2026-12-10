@@ -7,6 +7,7 @@
 // 3) entry: the next 1-minute open after the candle closes, in the reversal direction (opposite of d); one trade per day, Monday-Friday only.
 // 4) stop: 10 pips ($1.00) beyond the reversal candle's extreme. Skip when the stop distance is above $8. Target: fixed 100 pips ($10, variant t100) or 200 pips ($20, variant t200). Time stop 8 h.
 // Fills: buys at ask, sells at bid, stops/targets checked on the bid/ask side that would trigger them, stop wins if both hit in the same minute. Cost: ask = bid + $0.05 plus $3.50 per lot per side (= $0.07 per oz round trip).
+// ADDED LATER, before its result: ny0800 = 08:00 New York time (DST aware) = the forex New York session open = 6:30 PM IST in winter, 5:30 PM IST in summer (the user's "evening NY session open"). Run with ONLY=ny0800, same rules, 4 new tests (16 in total now, threshold stays t > 3.0).
 // 3 sessions x 2 TF x 2 targets = 12 real tests. CONTROL per real test (3 seeds): same entry bar, RANDOM direction, same stop distance and target distance.
 // Selection = first 75% of the period (>= 30 trades, PF > 1.1, t > 3.0 because of 12 tests), hold-out = last 25% must have return > 0 and PF > 1, and the real test must beat the best of its 3 controls on selection. PASS needs all of these.
 // DATA CHANGE (decided before any result): Dukascopy answers 429 from this machine, so the 1-minute bars are PAXGUSDT from Binance (gold-backed token, tracks spot gold within ~0.5%, trades 24/7, thinner than spot in quiet hours). Rules above are unchanged; ask = bid + $0.05 as before.
@@ -15,7 +16,7 @@
 const fs = require('fs'); const path = require('path');
 const { day } = require('./lib/data'); const { TZ } = require('./sessrng');
 const DAY = 864e5, MIN = 60000;
-const SESS = { ist0630: (t0) => t0 + 1 * 60 * MIN, ist1830: (t0) => t0 + 13 * 60 * MIN, nyopen: (t0) => t0 + 9.5 * 60 * MIN - TZ.ny(t0 + 14 * 60 * MIN) };
+const SESS = { ist0630: (t0) => t0 + 1 * 60 * MIN, ist1830: (t0) => t0 + 13 * 60 * MIN, ny0800: (t0) => t0 + 8 * 60 * MIN - TZ.ny(t0 + 13 * 60 * MIN), nyopen: (t0) => t0 + 9.5 * 60 * MIN - TZ.ny(t0 + 14 * 60 * MIN) };
 const PIP = 0.1, BUF = 10 * PIP, MAXRISK = 8, COST = 0.05 + 0.07; // ask add-on is already in the bars; COST only used for the zero-cost diagnostics note
 const agg = (bars, tf) => { const out = []; let cur = null; for (const b of bars) { const k = Math.floor(b.t / (tf * MIN)) * tf * MIN; if (!cur || cur.t !== k) { if (cur) out.push(cur); cur = { t: k, o: b.bo, h: b.bh, l: b.bl, c: b.bc, n: 0 }; } cur.h = Math.max(cur.h, b.bh); cur.l = Math.min(cur.l, b.bl); cur.c = b.bc; cur.n++; } if (cur) out.push(cur); return out; };
 const atrSeries = (bars) => { const a = []; let v = null, pc = null; bars.forEach((b, i) => { const tr = pc == null ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - pc), Math.abs(b.l - pc)); pc = b.c; v = v == null ? tr : v + (tr - v) / 14; a.push(i >= 14 ? v : null); }); return a; };
@@ -46,7 +47,7 @@ const stat = (tr) => { const n = tr.length; if (!n) return { n: 0, ret: 0, pf: 0
   const bars = { 5: agg(m1, 5), 15: agg(m1, 15) }; const atr = { 5: atrSeries(bars[5]), 15: atrSeries(bars[15]) };
   const tIdx = (tf, t) => { const B = bars[tf]; let lo = 0, hi = B.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (B[mid].t < t) lo = mid + 1; else hi = mid; } return lo; };
   const tests = []; const rows = {};
-  for (const sn of Object.keys(SESS)) for (const tf of [5, 15]) for (const tpk of [100, 200]) tests.push({ id: `${sn}_m${tf}_t${tpk}`, sn, tf, tp: tpk * PIP });
+  for (const sn of Object.keys(SESS).filter((k) => !process.env.ONLY || k === process.env.ONLY)) for (const tf of [5, 15]) for (const tpk of [100, 200]) tests.push({ id: `${sn}_m${tf}_t${tpk}`, sn, tf, tp: tpk * PIP });
   for (const T of tests) { rows[T.id] = { real: [], ctl: [[], [], []] }; let rs = 1234 + T.id.length * 97; const rnd = () => { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
     for (const d of days) { const wd = d.getUTCDay(); if (wd === 0 || wd === 6) continue; const S = SESS[T.sn](d.getTime()); const iS = firstIdx(S); if (iS >= m1.length || m1[iS].t - S > 10 * MIN) continue;
       const iM = firstIdx(S + 60 * MIN) - 1; if (iM <= iS || S + 60 * MIN - m1[iM].t > 10 * MIN) continue; const move = m1[iM].bc - m1[iS].bo;
@@ -63,5 +64,5 @@ const stat = (tr) => { const n = tr.length; if (!n) return { n: 0, ret: 0, pf: 0
     const cs = R.ctl.map((c) => stat(c.filter((x) => x.t < split)).ret); const bestCtl = Math.max(...cs);
     out.tests[T.id] = { n: A.n, ret: A.ret, pf: A.pf, t: A.t, win: A.win, avgR: A.avgR, selN: S.n, selRet: S.ret, selPf: S.pf, selT: S.t, holdN: H.n, holdRet: H.ret, holdPf: H.pf, longShare: R.real.filter((x) => x.side === 'buy').length / (A.n || 1), ctlSelRet: cs, ctlAllRet: R.ctl.map((c) => stat(c).ret),
       pass: S.n >= 30 && S.pf > 1.1 && S.t > 3.0 && H.ret > 0 && H.pf > 1 && S.ret > bestCtl }; }
-  fs.writeFileSync(path.join(DATA, 'rrnyrev.json'), JSON.stringify(out)); prog({ done: 'finished', miss }); console.log('FINISHED');
+  fs.writeFileSync(path.join(DATA, process.env.ONLY ? 'rrnyrev-' + process.env.ONLY + '.json' : 'rrnyrev.json'), JSON.stringify(out)); prog({ done: 'finished', miss }); console.log('FINISHED');
 })().catch((e) => { console.error(e); process.exit(1); });
