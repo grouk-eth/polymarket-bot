@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "Batch 12 (4 pasted rule sets, rules written before results; crypto 15m data 2020-01 to now, gold = PAXG 1m proxy 2020-08 to now): 9/10 FAIL, 1 marginal PASS. Gold Asian range breakout 15m: FAIL (977 trades, win 25.5%, mean -0.30R, t -7.2, negative even at zero cost). Gold VWAP pullback 5m: FAIL (1149 trades, mean -0.17R, t -4.1). Crypto Bollinger+RSI reversion with ADX<20: FAIL on all 4 (BTC 15m mean -0.37R t -4.2; 1h only 43-45 trades, about zero). Donchian20/10+ADX+EMA200: 1h FAIL (BTC t 0.9, ETH t 1.7), ETH 4h FAIL (t 1.9), BTC 4h PASS at the edge (217 trades, win 35%, mean +0.68R, t 2.82 vs bar 2.8, both halves positive). Passes on one market only, same trend family as the daily rule. Not tested: news pause, spread guard (no data). Nothing added to paper."
+  },
+  {
+   "d": "2026-12-11",
    "t": "Live executor: spread guard added. No NEW position is opened while the bid/ask spread is above 0.30% of price; it waits and retries on the next pass (closing is never blocked). Offline test with a fake broker: 3/3 PASS, earlier 16/16 still PASS. Live stays in dry-run."
   },
   {
