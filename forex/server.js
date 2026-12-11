@@ -25,8 +25,8 @@ const LIVE_ALLOWED = process.env.LIVE_TRADING === '1';
 
 const DEFAULTS = {
   riskPct: 0.5, costs: 'standard', paperBalance: 10000,
-  live: { trend: false, london: false, meanrev: false, dtrend60lf: true, ddonch55lf: true }, maxLots: 0.01, dailyLossUsd: 5, killed: false,
-  liveDry: false, liveCapital: 3500, liveMaxDD: 0.15, liveDailyLossUsd: 300, // daily-trend live executor (lib/livedaily.js): dry-run until the owner switches it, capital the owner assigned, kill + flatten limits
+  live: { trend: false, london: false, meanrev: false, dtrend60lf: false, ddonch55lf: false }, maxLots: 0.01, dailyLossUsd: 5, killed: false,
+  liveDry: true, liveCapital: 3500, liveMaxDD: 0.15, liveDailyLossUsd: 300, // daily-trend live executor (lib/livedaily.js): dry-run until the owner switches it, capital the owner assigned, kill + flatten limits
 };
 let S;
 try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); S.config = { ...DEFAULTS, ...S.config, live: { ...DEFAULTS.live, ...(S.config || {}).live } }; }
@@ -55,8 +55,14 @@ if (S.riskSet !== 1) { S.config.riskPct = 1; S.riskSet = 1; save(); }
 
 // One-time: live capital for the daily-trend executor = $3,500 (owner's decision). The saved config keeps old values, so changed defaults alone do not reach it. Dry-run setting is NOT touched here.
 if (S.liveCapSet !== 1) { S.config.liveCapital = 3500; S.liveCapSet = 1; save(); }
-// One-time, on the owner's explicit order ("migration chala de"): the daily-trend live executor leaves dry-run and both long-or-flat strategies are switched on. Real orders still need LIVE_TRADING=1 in the server environment, which only the owner can set; without it nothing is ever sent.
-if (S.liveArmSet !== 1) { S.config.liveDry = false; S.config.live = { ...S.config.live, dtrend60lf: true, ddonch55lf: true }; S.liveArmSet = 1; save(); }
+// One-time (owner, 2026-12-11: "pehle bot se test, baad me live"): the live executor goes back to DRY-RUN and both strategy switches go off. Turning it on again needs the owner's explicit order.
+if (S.liveDisarmSet !== 1) { S.config.liveDry = true; S.config.live = { ...S.config.live, dtrend60lf: false, ddonch55lf: false }; S.liveDisarmSet = 1; save(); }
+// One-time clean start (owner, 2026-12-11): only the BTC/ETH daily trend accounts stay. Everything else (gold tests, stopped gold trend, cross-coin basket, old log) is removed from the live state; the full old state is kept as a file next to state.json.
+if (S.cleanSet !== 1) {
+  try { fs.writeFileSync(path.join(DATA, `state-archive-${Date.now()}.json`), JSON.stringify(S)); } catch {}
+  const keep = (x) => PAPER.includes(x.strategy);
+  S.paperTrades = (S.paperTrades || []).filter(keep); S.openPos = (S.openPos || []).filter(keep); S.decisions = []; S.xmom = null; S.testStart = Date.now(); S.cleanSet = 1; save();
+}
 
 let ADMIN = process.env.ADMIN_TOKEN;
 if (!ADMIN) { const f = path.join(DATA, 'admin-token'); try { ADMIN = fs.readFileSync(f, 'utf8').trim(); } catch { ADMIN = crypto.randomBytes(12).toString('hex'); fs.writeFileSync(f, ADMIN, { mode: 0o600 }); } }
@@ -293,7 +299,7 @@ async function liveTick() { if (!warm || !ex) return; const plan = await LD.pass
 // ---------- API ----------
 function snapshot() {
   const paper = {};
-  { const own = S.paperTrades.filter((t) => t.strategy === XM.KEY); paper[XM.KEY] = { name: BASKET.NAME, stopped: false, balance: S.xmom ? S.xmom.equity : S.config.paperBalance, ...metrics(own.slice().reverse(), S.config.paperBalance) }; }
+  if (S.xmom) { const own = S.paperTrades.filter((t) => t.strategy === XM.KEY); paper[XM.KEY] = { name: BASKET.NAME, stopped: false, balance: S.xmom ? S.xmom.equity : S.config.paperBalance, ...metrics(own.slice().reverse(), S.config.paperBalance) }; }
   for (const s of [...PAPER, ...RETIRED]) paper[s] = { name: ALL[s]().name, stopped: !PAPER.includes(s), balance: E && warm && E.acct[s] != null ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
   const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, note: TAINT[p.strategy + '@' + p.t] || undefined, ...(() => { const q = liveq(p.sym) || X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
   return {
@@ -301,7 +307,7 @@ function snapshot() {
     last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const lq0 = liveq(s); const l0 = lq0 ? { px: (lq0.bid + lq0.ask) / 2, t: lq0.at } : (!ex && FEED_ON() && LIVE[s]); const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
     feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices, liveq: LIVEQ },
     live: (() => { const p = LD.status().plan; return { liveAllowed: LIVE_ALLOWED, dry: S.config.liveDry !== false, killed: !!S.config.killed, strategies: LD_LIB.LIVE_STRATS, enabled: LD_LIB.LIVE_STRATS.filter((k) => S.config.live && S.config.live[k]), plan: p ? { at: p.at, armed: p.armed, notes: p.notes, rows: p.rows.map((r) => ({ strategy: r.strategy, sym: r.sym, action: r.action, lots: r.lots, note: r.note, want: r.want && { side: r.want.side }, have: r.have && { side: r.have.side } })) } : null }; })(),
-    xmom: BASKET.status(), config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
+    xmom: S.xmom ? BASKET.status() : null, testStart: S.testStart || null, config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
   };
 }
@@ -370,7 +376,7 @@ http.createServer(async (req, res) => {
   if (!(C15.XAUUSD || []).length) { log('error', 'No live prices yet, charts use Dukascopy history'); loadHist().catch(() => {}); setInterval(() => loadHist().catch(() => {}), 3600e3); }
   setInterval(() => poll().catch(() => {}), 60000);
   setInterval(() => liveTick().catch(() => {}), 60000);
-  BASKET.tick(); setInterval(() => BASKET.tick(), 30 * 60e3); // cross-coin momentum paper test: acts once per new UTC day
+  // cross-coin basket test stopped on the clean start (2026-12-11); lib/xmom.js stays for research
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);
