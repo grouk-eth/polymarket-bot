@@ -231,6 +231,7 @@ function ddonch() {
   };
 }
 // BTC 4-hour Donchian 20/10 + ADX + EMA200 trend (research batch 12, b12.js: 217 trades since 2020, mean +0.68R, t 2.82 - a pass at the edge, BTC only; ETH failed).
+// ETH added 2026-12-11 after the owner chose to stay on Exness (only BTC and ETH trade there): ETH alone was below the bar (t 1.88) but positive in both halves; BTC+ETH together: 455 trades, mean +0.49R, t 3.13 (a subset picked after the 10-coin test, so weaker evidence).
 // Entry on the closed 4h bar: close above the previous 20-bar high, above EMA200, ADX(14) > 22 -> long (short mirrored). Stop 2 x ATR(14) from the signal close, no target.
 // Exit: flat at the next open after a close beyond the opposite 10-bar band. Sized by the desk's normal risk % per trade (1R = the stop distance), like the backtest.
 // After a restart the rule state is rebuilt from the seeded 4h bars, but it does NOT join a trade that is already running by the rule: it waits for the next fresh signal.
@@ -249,8 +250,8 @@ function dbtc4h() {
         else if (!pos && n > 220 && adx != null && adx > 22) { const d = b.c > hh20 && b.c > e ? 1 : b.c < ll20 && b.c < e ? -1 : 0;
           if (d) { const sl = b.c - d * 2 * atr; pos = { d, sl }; last = d; out = { side: d > 0 ? 'buy' : 'sell', sl, tp: d > 0 ? b.c * 10 : b.c * 0.1, reverse: true }; } } }
       bars.push(b); if (bars.length > 40) bars.shift(); return out || {}; };
-    return { id: 'dbtc4h', name: 'BTC 4h Donchian 20/10 + ADX (TEST)', tf: 240, seed(rows) { for (const b of rows) take(b); }, state: () => ({ n, pos, last, atr, adx, ema: e }),
-      onBar(b) { if (sym !== 'BTCUSD') return null; const o = take(b); return o && (o.side || o.flat) ? o : null; } };
+    return { id: 'dbtc4h', name: 'BTC+ETH 4h Donchian 20/10 + ADX (TEST)', tf: 240, seed(rows) { for (const b of rows) take(b); }, state: () => ({ n, pos, last, atr, adx, ema: e }),
+      onBar(b) { if (sym !== 'BTCUSD' && sym !== 'ETHUSD') return null; const o = take(b); return o && (o.side || o.flat) ? o : null; } };
   };
 }
 // Long-or-flat versions (research batch 11, dlf.js): the same two rules, but a short signal means cash instead of a short position.
@@ -359,5 +360,5 @@ function smc(kind, tf) {
 }
 
 const FIXSET = ['fixpre', 'fixpost', 'ctl10', 'ctl13', 'ctl19']; // run on the 24-month Dukascopy FX set (the older strategies already failed there / on Exness data)
-const PAPER_ONLY = { xpierce60: ['XAUUSD'], xsoldiers15: ['XAUUSD'], xdouble60: ['XAUUSD'], xrandom60: ['XAUUSD'], xovl: ['XAUUSD'], dtrend60: ['BTCUSD', 'ETHUSD'], ddonch55: ['BTCUSD', 'ETHUSD'], dtrend60lf: ['BTCUSD', 'ETHUSD'], ddonch55lf: ['BTCUSD', 'ETHUSD'], dbtc4h: ['BTCUSD'], jarvis: ['XAUUSD'] }; // symbols a paper strategy may trade; others stay out
+const PAPER_ONLY = { xpierce60: ['XAUUSD'], xsoldiers15: ['XAUUSD'], xdouble60: ['XAUUSD'], xrandom60: ['XAUUSD'], xovl: ['XAUUSD'], dtrend60: ['BTCUSD', 'ETHUSD'], ddonch55: ['BTCUSD', 'ETHUSD'], dtrend60lf: ['BTCUSD', 'ETHUSD'], ddonch55lf: ['BTCUSD', 'ETHUSD'], dbtc4h: ['BTCUSD', 'ETHUSD'], jarvis: ['XAUUSD'] }; // symbols a paper strategy may trade; others stay out
 module.exports = { RISKCFG, FIXSET, ALL, PAPER, RETIRED, PAPER_ONLY, ALLX: { ...ALL, ...RESEARCH }, DAILY, NOBT, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !NOBT.includes(k))) };
