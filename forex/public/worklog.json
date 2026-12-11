@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "Live executor: defaults now armed in code (owner approved), but the droplet's saved config overrides defaults (it still holds dry-run and capital 2000), so a one-time migration sets capital 3500. Dry-run flag and the strategy switches still need one more step. Real orders also need LIVE_TRADING=1 on the server; nothing can be sent without it."
+  },
+  {
+   "d": "2026-12-11",
    "t": "Live capital set to $3,500 (owner's decision; enough for both BTC 0.01 lot and ETH). Live executor stays DRY-RUN. Added two safety nets (tested, 16/16 on a fake broker): after every order it checks that a position with our tag exists at the broker and STOPS if not (protects against a broker format surprise causing duplicate orders), and a daily order budget (default 8). Switching to real orders is a separate step that needs the owner's go-ahead."
   },
   {
