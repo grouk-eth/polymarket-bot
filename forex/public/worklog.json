@@ -2,6 +2,10 @@
  "updated": "2026-12-10 04:06",
  "done": [
   {
+   "d": "2026-12-11",
+   "t": "Batch 11 (pre-registered): do the shorts in the BTC/ETH daily trend earn their place? Long-or-flat (LF) versions PASS all 4 tests (Sharpe 0.92-1.13, t 2.8-3.45, both halves positive, above random controls) and are a little better than long/short (Sharpe +0.06 to +0.12, lower drawdown on ETH), but the gap is small and not statistically separable. Short leg alone: Sharpe 0.2-0.34, t < 1.1 (tsmom60 'supported', donch55 not). LF versions put on PAPER as TEST accounts next to the long/short ones for a direct forward comparison: dtrend60lf, ddonch55lf. Right now they are flat (the rules say short)."
+  },
+  {
    "d": "2026-12-10",
    "t": "Batch 10 (pre-registered): cross-coin short-term reversal (3d, 7d) and low-volatility (60d), long/short, 10 coins: 3/3 FAIL, all negative (Sharpe -1.12, -0.52, -0.35; 3d reversal lost in 8 of 9 years, max drawdown 72%). Consistent with batch 8: in crypto, what has gone up keeps going up for days to weeks. Not on paper."
   },
@@ -131,6 +135,7 @@
   "Gmail / social assistant stages 2-3: waiting for owner answers",
   "Live trading stays OFF until owner commands it",
   "Let dtrend60/ddonch55 run; judge only after months, not trades (forward stop rule: -ve return and >25% drawdown at 12 months)",
-  "Judge the cross-coin TEST basket by months, not weeks. Forward stop rule: stop it if equity is down more than 15% from the start, or negative after 6 months."
+  "Judge the cross-coin TEST basket by months, not weeks. Forward stop rule: stop it if equity is down more than 15% from the start, or negative after 6 months.",
+  "Compare long/short vs long-or-flat BTC/ETH daily trend over months (dtrend60 vs dtrend60lf, ddonch55 vs ddonch55lf). Keep the shorts only if they add return without extra drawdown."
  ]
 }
