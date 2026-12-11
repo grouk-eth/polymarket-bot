@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "Live executor for the daily BTC/ETH trend (long-or-flat versions dtrend60lf, ddonch55lf) built and tested offline against a fake broker (14/14 checks). It is OFF and DRY-RUN: live trading still needs the owner's explicit command. Capital set to $10,000 as the owner said. Safety: broker is the source of truth (no duplicates after a restart), disaster stop on every order, no resizing, daily loss $300 and max drawdown 15% both kill + flatten, gross notional cap, min lot respected, foreign positions never touched. NOT yet tested against the real Exness API."
+  },
+  {
+   "d": "2026-12-11",
    "t": "Batch 11 (pre-registered): do the shorts in the BTC/ETH daily trend earn their place? Long-or-flat (LF) versions PASS all 4 tests (Sharpe 0.92-1.13, t 2.8-3.45, both halves positive, above random controls) and are a little better than long/short (Sharpe +0.06 to +0.12, lower drawdown on ETH), but the gap is small and not statistically separable. Short leg alone: Sharpe 0.2-0.34, t < 1.1 (tsmom60 'supported', donch55 not). LF versions put on PAPER as TEST accounts next to the long/short ones for a direct forward comparison: dtrend60lf, ddonch55lf. Right now they are flat (the rules say short)."
   },
   {
@@ -133,9 +137,9 @@
  "pending": [
   "Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
   "Gmail / social assistant stages 2-3: waiting for owner answers",
-  "Live trading stays OFF until owner commands it",
   "Let dtrend60/ddonch55 run; judge only after months, not trades (forward stop rule: -ve return and >25% drawdown at 12 months)",
   "Judge the cross-coin TEST basket by months, not weeks. Forward stop rule: stop it if equity is down more than 15% from the start, or negative after 6 months.",
-  "Compare long/short vs long-or-flat BTC/ETH daily trend over months (dtrend60 vs dtrend60lf, ddonch55 vs ddonch55lf). Keep the shorts only if they add return without extra drawdown."
+  "Compare long/short vs long-or-flat BTC/ETH daily trend over months (dtrend60 vs dtrend60lf, ddonch55 vs ddonch55lf). Keep the shorts only if they add return without extra drawdown.",
+  "Go-live checklist (nothing is live yet): 1) dry-run plan on the dashboard looks right for a few days, 2) broker snapshot fields confirmed from the log line, 3) owner says the exact capital to start with (10,000 as said, or a smaller first step), 4) owner sets LIVE_TRADING=1 and says 'live ON', 5) first real order watched together."
  ]
 }
