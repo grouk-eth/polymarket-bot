@@ -26,7 +26,7 @@ const LIVE_ALLOWED = process.env.LIVE_TRADING === '1';
 const DEFAULTS = {
   riskPct: 0.5, costs: 'standard', paperBalance: 10000,
   live: { trend: false, london: false, meanrev: false }, maxLots: 0.01, dailyLossUsd: 5, killed: false,
-  liveDry: true, liveCapital: 10000, liveMaxDD: 0.15, liveDailyLossUsd: 300, // daily-trend live executor (lib/livedaily.js): dry-run until the owner switches it, capital the owner assigned, kill + flatten limits
+  liveDry: true, liveCapital: 2000, liveMaxDD: 0.15, liveDailyLossUsd: 300, // daily-trend live executor (lib/livedaily.js): dry-run until the owner switches it, capital the owner assigned, kill + flatten limits
 };
 let S;
 try { S = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); S.config = { ...DEFAULTS, ...S.config, live: { ...DEFAULTS.live, ...(S.config || {}).live } }; }
