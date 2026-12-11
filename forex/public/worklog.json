@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "Live capital set to $3,500 (owner's decision; enough for both BTC 0.01 lot and ETH). Live executor stays DRY-RUN. Added two safety nets (tested, 16/16 on a fake broker): after every order it checks that a position with our tag exists at the broker and STOPS if not (protects against a broker format surprise causing duplicate orders), and a daily order budget (default 8). Switching to real orders is a separate step that needs the owner's go-ahead."
+  },
+  {
+   "d": "2026-12-11",
    "t": "Live capital set to $2,000 for the first step (owner's decision). Still dry-run and OFF. At $2,000 the BTC position (paper 0.03 lot) scales to 0.006 lot, below the 0.01 minimum, so BTC is skipped and only ETH would trade; BTC needs roughly $3,400+ of capital."
   },
   {

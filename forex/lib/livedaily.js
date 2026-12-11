@@ -52,11 +52,15 @@ function createLive({ S, save, log, getEx, getOpen, getPrice, symbolMap, conditi
       const act = plan.rows.filter((r) => r.action !== 'hold');
       if (plan.sig !== st.lastSig) { st.lastSig = plan.sig; if (act.length) log('live', `${dry ? 'DRY-RUN plan' : 'PLAN'}: ` + act.map((r) => `${r.action} ${r.strategy} ${r.sym}${r.lots ? ' ' + r.lots + ' lots' : ''}${r.note ? ' (' + r.note + ')' : ''}`).join('; ')); }
       if (!armed) return plan;
+      const dk2 = new Date(now()).toISOString().slice(0, 10); if (!S.liveOrders || S.liveOrders.day !== dk2) S.liveOrders = { day: dk2, n: 0 };
       for (const r of plan.rows) { // execute: close first, then open
-        if (r.action === 'close' || r.action === 'flip') { try { await ex.closePosition(r.have.id); log('live', `CLOSED ${r.sym} ${r.strategy} (position ${r.have.id})`); } catch (e) { log('error', `live close failed ${r.sym}: ${e.message}`); r.action = 'failed'; continue; } }
+        if (r.action !== 'hold' && r.action !== 'skip' && S.liveOrders.n >= (c.liveMaxOrdersPerDay || 8)) { log('risk', 'live order budget for today used up, nothing more is sent until tomorrow'); break; }
+        if (c.killed) break;
+        if (r.action === 'close' || r.action === 'flip') { try { S.liveOrders.n++; await ex.closePosition(r.have.id); log('live', `CLOSED ${r.sym} ${r.strategy} (position ${r.have.id})`); } catch (e) { log('error', `live close failed ${r.sym}: ${e.message}`); r.action = 'failed'; continue; } }
         if (r.action === 'open' || r.action === 'flip') { const bsym = symbolMap[r.sym]; const w = r.want;
-          try { const ack = await ex.openPosition({ sym: bsym, side: w.side, volume: r.lots.toFixed(2), sl: fmt(r.sym, w.sl), tp: null, comment: TAG(r.strategy) }); log('live', `ORDER ${w.side.toUpperCase()} ${bsym} ${r.lots} lots sent (op ${ack.operation_id}), disaster stop ${fmt(r.sym, w.sl)}`);
-            for (let i = 0; i < 10; i++) { await new Promise((ok) => setTimeout(ok, st.fastPoll ? 0 : 1000)); const op = await ex.operation(ack.operation_id); if (op.status === 'pending') continue; if (op.status !== 'confirmed') log('error', `live order ${op.status}: ${op.error_message || ''}`); else { S.liveTrades.unshift({ t: now(), strategy: r.strategy, sym: bsym, side: w.side, lots: r.lots, op: ack.operation_id }); log('live', `FILLED ${bsym} ${w.side} ${r.lots}`); save(); } break; } }
+          try { S.liveOrders.n++; const ack = await ex.openPosition({ sym: bsym, side: w.side, volume: r.lots.toFixed(2), sl: fmt(r.sym, w.sl), tp: null, comment: TAG(r.strategy) }); log('live', `ORDER ${w.side.toUpperCase()} ${bsym} ${r.lots} lots sent (op ${ack.operation_id}), disaster stop ${fmt(r.sym, w.sl)}`);
+            for (let i = 0; i < 10; i++) { await new Promise((ok) => setTimeout(ok, st.fastPoll ? 0 : 1000)); const op = await ex.operation(ack.operation_id); if (op.status === 'pending') continue; if (op.status !== 'confirmed') log('error', `live order ${op.status}: ${op.error_message || ''}`); else { S.liveTrades.unshift({ t: now(), strategy: r.strategy, sym: bsym, side: w.side, lots: r.lots, op: ack.operation_id }); log('live', `FILLED ${bsym} ${w.side} ${r.lots}`); save();
+              const after = await ex.snapshot(); if (!bPositions(after).some((p) => p.comment === TAG(r.strategy) && String(p.instrument) === String(bsym))) { c.killed = true; save(); log('risk', `order confirmed but no position with our tag (${TAG(r.strategy)}) found at the broker: live executor STOPPED so it cannot duplicate orders. Check Exness.`); } } break; } }
           catch (e) { log('error', `live order failed ${r.sym}: ${e.message}`); } }
       }
       return plan;
