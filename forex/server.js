@@ -306,6 +306,7 @@ async function liveTick() { if (!warm || !ex) return; const plan = await LD.pass
 // Cost survey for the 10-coin test (read-only): what Exness really charges on each coin. Every 30 min it samples the bid/ask spread from the last 1-minute candle and keeps the
 // instrument conditions (swap, min lot...). The dc10 backtest ASSUMED 0.10% (BTC/ETH) / 0.20% (others) per round trip and no swap; this measures it. No orders, no account data shown.
 async function coinSurvey() { if (!ex || !X.instNames) return; S.coinCost = S.coinCost || {};
+  S.coinNames = { total: X.instNames.length, match: X.instNames.filter((n) => /BTC|ETH|BNB|XRP|ADA|DOG|LTC|LINK|LNK|TRX|SOL/i.test(n)).slice(0, 80) };
   for (const c of DC_LIB.COINS) { try { const base = c + 'USD'; const inst = X.instNames.find((n) => n === base) || X.instNames.find((n) => n.startsWith(base)); const r = S.coinCost[c] = S.coinCost[c] || { n: 0, sum: 0, max: 0 };
       if (!inst) { r.inst = null; continue; } r.inst = inst;
       if (!r.cond) { const k = await ex.conditions(inst); r.cond = Object.fromEntries(Object.entries(k || {}).filter(([, v]) => v == null || typeof v !== 'object').slice(0, 40)); }
@@ -325,7 +326,7 @@ function snapshot() {
     last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const lq0 = liveq(s); const l0 = lq0 ? { px: (lq0.bid + lq0.ask) / 2, t: lq0.at } : (!ex && FEED_ON() && LIVE[s]); const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
     feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices, liveq: LIVEQ },
     live: (() => { const p = LD.status().plan; return { liveAllowed: LIVE_ALLOWED, dry: S.config.liveDry !== false, killed: !!S.config.killed, strategies: LD_LIB.LIVE_STRATS, enabled: LD_LIB.LIVE_STRATS.filter((k) => S.config.live && S.config.live[k]), plan: p ? { at: p.at, armed: p.armed, notes: p.notes, rows: p.rows.map((r) => ({ strategy: r.strategy, sym: r.sym, action: r.action, lots: r.lots, note: r.note, want: r.want && { side: r.want.side }, have: r.have && { side: r.have.side } })) } : null }; })(),
-    xmom: S.xmom ? BASKET.status() : null, dc10: DC.status(), coinCost: S.coinCost || null, testStart: S.testStart || null, config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
+    xmom: S.xmom ? BASKET.status() : null, dc10: DC.status(), coinCost: S.coinCost || null, coinNames: S.coinNames || null, testStart: S.testStart || null, config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
   };
 }
