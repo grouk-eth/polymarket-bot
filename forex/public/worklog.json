@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "Migration run on the owner's order: live executor leaves dry-run, dtrend60lf and ddonch55lf switched on, capital $3,500. Real orders still blocked until the owner sets LIVE_TRADING=1 on the server (without it nothing is sent). First real order: watch together; limits: daily loss $300 and 15% drawdown = kill + flatten, 8 orders/day, disaster stop on every order."
+  },
+  {
+   "d": "2026-12-11",
    "t": "Live executor: defaults now armed in code (owner approved), but the droplet's saved config overrides defaults (it still holds dry-run and capital 2000), so a one-time migration sets capital 3500. Dry-run flag and the strategy switches still need one more step. Real orders also need LIVE_TRADING=1 on the server; nothing can be sent without it."
   },
   {

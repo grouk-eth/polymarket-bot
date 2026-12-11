@@ -55,6 +55,8 @@ if (S.riskSet !== 1) { S.config.riskPct = 1; S.riskSet = 1; save(); }
 
 // One-time: live capital for the daily-trend executor = $3,500 (owner's decision). The saved config keeps old values, so changed defaults alone do not reach it. Dry-run setting is NOT touched here.
 if (S.liveCapSet !== 1) { S.config.liveCapital = 3500; S.liveCapSet = 1; save(); }
+// One-time, on the owner's explicit order ("migration chala de"): the daily-trend live executor leaves dry-run and both long-or-flat strategies are switched on. Real orders still need LIVE_TRADING=1 in the server environment, which only the owner can set; without it nothing is ever sent.
+if (S.liveArmSet !== 1) { S.config.liveDry = false; S.config.live = { ...S.config.live, dtrend60lf: true, ddonch55lf: true }; S.liveArmSet = 1; save(); }
 
 let ADMIN = process.env.ADMIN_TOKEN;
 if (!ADMIN) { const f = path.join(DATA, 'admin-token'); try { ADMIN = fs.readFileSync(f, 'utf8').trim(); } catch { ADMIN = crypto.randomBytes(12).toString('hex'); fs.writeFileSync(f, ADMIN, { mode: 0o600 }); } }
