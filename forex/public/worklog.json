@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "BTC 4h Donchian 20/10 + ADX + EMA200 put on paper as a TEST account (owner order). 1% risk per trade, stop 2 x ATR, exit on the opposite 10-bar band. Check: the paper rule replayed on 2020-2026 data gives 215 entries vs 217 in the backtest. It does not join a running trade after a restart; it waits for the next fresh signal. Paper only, not part of the live plan."
+  },
+  {
+   "d": "2026-12-11",
    "t": "Batch 12 (4 pasted rule sets, rules written before results; crypto 15m data 2020-01 to now, gold = PAXG 1m proxy 2020-08 to now): 9/10 FAIL, 1 marginal PASS. Gold Asian range breakout 15m: FAIL (977 trades, win 25.5%, mean -0.30R, t -7.2, negative even at zero cost). Gold VWAP pullback 5m: FAIL (1149 trades, mean -0.17R, t -4.1). Crypto Bollinger+RSI reversion with ADX<20: FAIL on all 4 (BTC 15m mean -0.37R t -4.2; 1h only 43-45 trades, about zero). Donchian20/10+ADX+EMA200: 1h FAIL (BTC t 0.9, ETH t 1.7), ETH 4h FAIL (t 1.9), BTC 4h PASS at the edge (217 trades, win 35%, mean +0.68R, t 2.82 vs bar 2.8, both halves positive). Passes on one market only, same trend family as the daily rule. Not tested: news pause, spread guard (no data). Nothing added to paper."
   },
   {
@@ -164,6 +168,7 @@
  ],
  "pending": [
   "Forward test scorecard for the daily trend (fixed 2026-12-11, not to be changed later): judged on closed trades + open P/L, per account. Checkpoints at 3 and 6 months. STOP if any account is down more than 25% from start. Live decision needs: bot ran without a missed/duplicate signal, paper fills within 0.3% of the daily close, drawdown inside the backtest range (max ~35% at full size). NOTE: this rule makes only a few trades a year, so 3-6 months cannot prove profit; it only proves the bot executes the rule correctly.",
+  "BTC 4h test stop rule (fixed 2026-12-11): judged after 30 closed trades or 12 months. STOP if the account is down 15% from start, or mean R is negative after 30 trades. The backtest pass was marginal (t 2.82, BTC only), so this account does not count toward the live decision until it has 30 trades.",
   "Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
   "Gmail / social assistant stages 2-3: waiting for owner answers",
   "Let dtrend60/ddonch55 run; judge only after months, not trades (forward stop rule: -ve return and >25% drawdown at 12 months)",

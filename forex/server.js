@@ -9,7 +9,7 @@ const { fork } = require('child_process');
 const { SYMBOLS, day: histDay, cryptoRange } = require('./lib/data');
 const { Engine, metrics } = require('./lib/engine');
 const { RISKCFG, ALL, PAPER, RETIRED, PAPER_ONLY, ALLX, BT, DAILY, NOBT, FIXSET } = require('./lib/strategies');
-const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55', 'dtrend60lf', 'ddonch55lf', 'jarvis', ...DAILY]; // experiments are paper/backtest only
+const NOLIVE = ['scalp', 'trendfix', 'trend', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55', 'dtrend60lf', 'ddonch55lf', 'dbtc4h', 'jarvis', ...DAILY]; // experiments are paper/backtest only
 const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 const JV_LIB = require('./lib/jarvis');
@@ -143,6 +143,10 @@ async function binDaily(s, days) {
   if (!r.ok) throw new Error('Binance ' + r.status); const k = await r.json();
   return k.filter((x) => x[0] < day0).map((x) => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] }));
 }
+// 4-hour bars from Binance for the BTC 4h trend test (complete bars only).
+async function bin4h(n) { const H4 = 4 * 36e5, t0 = Date.now() - (Date.now() % H4);
+  const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=4h&startTime=${t0 - n * H4}&limit=1000`, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error('Binance ' + r.status); return (await r.json()).filter((x) => x[0] < t0).map((x) => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] })); }
 async function warmup() {
   const fn = feedName(); if (fn === 'none') return; X.feed = fn;
   E = newEngine(); warm = false; GAP = [];
@@ -154,6 +158,7 @@ async function warmup() {
   // daily-trend strategies need 60-120 days of daily bars; Exness serves M1 only, so earlier days come from Yahoo daily (gold = COMEX futures, used for returns/ATR only)
   const dly = DAILY.filter((k) => PAPER.includes(k)); // daily strategies that are currently in paper (none: gold-only paper trading)
   if (dly.length) for (const s of ['BTCUSD', 'ETHUSD', 'XAUUSD']) { try { const rows = (await yahoo.daily(s, 200)).filter((b) => b.t < Date.now() - (Date.now() % 864e5)); for (const k of dly) E.st[s + k].seed(rows); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
+  if (PAPER.includes('dbtc4h')) { try { const rows = await bin4h(900); E.st.BTCUSDdbtc4h.seed(rows); log('paper', `BTC 4h trend test: seeded ${rows.length} 4h bars`); } catch (e) { log('error', `4h history BTC: ${e.message}`); } }
   for (const s of ['BTCUSD', 'ETHUSD']) { try { const rows = await binDaily(s, 150); for (const k of ['dtrend60', 'ddonch55', 'dtrend60lf', 'ddonch55lf']) if (PAPER.includes(k)) E.st[s + k].seed(rows); log('paper', `daily trend tests ${s}: seeded ${rows.length} daily bars`); } catch (e) { log('error', `daily history ${s}: ${e.message}`); } }
   const merged = [];
   for (const s of ACTIVE) { try { for (const c of await warmBars(s, to)) merged.push([c.t, s, c]); } catch (e) { log('error', `history ${s}: ${e.message}`); } }
