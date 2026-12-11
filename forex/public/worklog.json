@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "Live executor: spread guard added. No NEW position is opened while the bid/ask spread is above 0.30% of price; it waits and retries on the next pass (closing is never blocked). Offline test with a fake broker: 3/3 PASS, earlier 16/16 still PASS. Live stays in dry-run."
+  },
+  {
+   "d": "2026-12-11",
    "t": "Clean start (owner order): only the BTC/ETH daily trend stays on paper (tsmom60, donch55 and their long-or-flat versions). Gold tests, stopped gold trend accounts, cross-coin basket and the old log removed from the dashboard; full old state archived on the server. The 4 open BTC/ETH shorts keep running. Live executor put back to DRY-RUN, both live switches OFF (live comes later, on the owner's order)."
   },
   {

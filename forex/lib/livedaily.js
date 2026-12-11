@@ -2,12 +2,12 @@
 // Real orders need ALL of: env LIVE_TRADING=1, config.liveDry === false, config.live[strategy] === true, not killed, Exness connected.
 // Design: the broker is the source of truth. Every pass compares the position the paper engine wants (side, size scaled to liveCapital) with the position found at the broker (tagged by comment fx-<strategy>)
 // and only acts on a difference. A restart therefore cannot duplicate or lose a position. Size is fixed at entry (same as paper); there is no resizing.
-// Guards: daily loss limit and max drawdown (both kill + flatten), gross notional cap, min lot / step, disaster stop sent with every order, idempotent write calls.
+// Guards: spread guard on new positions, daily loss limit and max drawdown (both kill + flatten), gross notional cap, min lot / step, disaster stop sent with every order, idempotent write calls.
 'use strict';
 const LIVE_STRATS = ['dtrend60lf', 'ddonch55lf'];
 const TAG = (s) => 'fx-' + s;
 const num = (v) => (v == null || v === '' ? null : Number(v));
-function createLive({ S, save, log, getEx, getOpen, getPrice, symbolMap, conditionsOf, contract, fmt, liveAllowed, now = () => Date.now() }) {
+function createLive({ S, save, log, getEx, getOpen, getPrice, getSpread, symbolMap, conditionsOf, contract, fmt, liveAllowed, now = () => Date.now() }) {
   const st = { lastPlan: null, lastRaw: null, lastErr: null, busy: false, dayKey: null, dayStartEq: null, lastSig: '' };
   const cfg = () => S.config;
   const enabled = () => LIVE_STRATS.filter((s) => cfg().live && cfg().live[s]);
@@ -43,6 +43,7 @@ function createLive({ S, save, log, getEx, getOpen, getPrice, symbolMap, conditi
           const cond = await conditionsOf(bsym); const min = num(cond.volume_min) || 0.01, step = num(cond.volume_step) || 0.01;
           const lots = Math.floor((want.lots * (cap / c.paperBalance)) / step + 1e-9) * step; row.lots = +lots.toFixed(4); const px = getPrice(sym);
           if (!(lots >= min)) { row.action = 'skip'; row.note = `size ${lots.toFixed(4)} below min lot ${min}`; }
+          else if (getSpread && getSpread(sym) != null && getSpread(sym) > (c.liveMaxSpreadFrac || 0.003)) { row.action = 'skip'; row.note = `spread ${(getSpread(sym) * 100).toFixed(2)}% above limit, waiting`; } // spread guard: no new position while the quote is abnormally wide; retried on the next pass
           else if (px && gross + lots * px > 1.5 * cap) { row.action = 'skip'; row.note = 'gross notional cap (150% of capital)'; }
           else if (px) gross += lots * px;
         }

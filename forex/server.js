@@ -293,7 +293,7 @@ function startBacktest(months, costs, set) {
   log('backtest', `${set.toUpperCase()} backtest started: ${months} months, ${costs} costs`); return true;
 }
 
-const LD = LD_LIB.createLive({ S, save, log, getEx: () => ex, getOpen: () => (E ? [...E.open.values()] : []), getPrice: (sym) => { const q = X.prices[sym]; return q ? (q.bid + q.ask) / 2 : null; }, symbolMap: X.symbolMap, conditionsOf: async (sym) => X.conditions[sym] || (X.conditions[sym] = await ex.conditions(sym)), contract: (sym) => SYMBOLS[sym].contract, fmt, liveAllowed: LIVE_ALLOWED });
+const LD = LD_LIB.createLive({ S, save, log, getEx: () => ex, getOpen: () => (E ? [...E.open.values()] : []), getPrice: (sym) => { const q = X.prices[sym]; return q ? (q.bid + q.ask) / 2 : null; }, getSpread: (sym) => { const q = X.prices[sym]; return q && q.bid > 0 ? (q.ask - q.bid) / q.bid : null; }, symbolMap: X.symbolMap, conditionsOf: async (sym) => X.conditions[sym] || (X.conditions[sym] = await ex.conditions(sym)), contract: (sym) => SYMBOLS[sym].contract, fmt, liveAllowed: LIVE_ALLOWED });
 let ldSchemaLogged = false;
 async function liveTick() { if (!warm || !ex) return; const plan = await LD.pass(); const raw = LD.status().raw; if (raw && !ldSchemaLogged) { ldSchemaLogged = true; log('live', `broker snapshot keys: account_state[${Object.keys(raw.accountState || {}).join(',')}] position[${Object.keys((raw.positions || [])[0] || {}).join(',') || 'none yet'}]`); } return plan; }
 // ---------- API ----------
