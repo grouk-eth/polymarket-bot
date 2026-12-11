@@ -14,7 +14,7 @@ const { Exness } = require('./lib/exness');
 const yahoo = require('./lib/yahoo');
 const JV_LIB = require('./lib/jarvis');
 const TG = require('./lib/telegram'); let BOT = null;
-const XM = require('./lib/xmom'); const LD_LIB = require('./lib/livedaily');
+const DC_LIB = require('./lib/dc10'); const XM = require('./lib/xmom'); const LD_LIB = require('./lib/livedaily');
 
 const ROOT = __dirname;
 const DATA = path.join(ROOT, 'data');
@@ -35,6 +35,7 @@ let saveT = null;
 function save() { if (saveT) return; saveT = setTimeout(() => { saveT = null; fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(S)); fs.renameSync(STATE_FILE + '.tmp', STATE_FILE); }, 2000); }
 function log(type, msg) { if (BOT && (type === 'signal' || type === 'paper')) BOT.notify((type === 'signal' ? 'OPEN ' : 'CLOSED ') + msg); if (BOT && (type === 'live' || type === 'risk')) BOT.notify(type.toUpperCase() + ' ' + msg); S.decisions.unshift({ t: Date.now(), type, msg }); if (S.decisions.length > 300) S.decisions.length = 300; save(); }
 
+const DC = DC_LIB.createDc10({ S, save, log }); // paper-only 10-coin 4h trend test (Binance 4h bars, virtual account)
 const BASKET = XM.createBasket({ S, save, log }); // paper-only cross-coin momentum test (daily Binance closes, not the 1-minute engine)
 // Trades whose record is known to be affected by the restart re-fill bug fixed on 2026-12-07 (entry moved to a later bar). Shown with a NOTE tag; keep them out of PASS counts.
 const TAINT = { 'trend15@1796632260000': 'Entry moved by a server restart: the real signal fill was 3788.46 (08:15 UTC); the record shows 3793.62 (08:31 bar). Do not count in the PASS statistics.' };
@@ -304,6 +305,7 @@ async function liveTick() { if (!warm || !ex) return; const plan = await LD.pass
 // ---------- API ----------
 function snapshot() {
   const paper = {};
+  if (S.dc10) { const own = S.paperTrades.filter((t) => t.strategy === DC_LIB.KEY); paper[DC_LIB.KEY] = { name: DC.NAME, stopped: false, balance: S.dc10.equity, ...metrics(own.slice().reverse(), S.config.paperBalance) }; }
   if (S.xmom) { const own = S.paperTrades.filter((t) => t.strategy === XM.KEY); paper[XM.KEY] = { name: BASKET.NAME, stopped: false, balance: S.xmom ? S.xmom.equity : S.config.paperBalance, ...metrics(own.slice().reverse(), S.config.paperBalance) }; }
   for (const s of [...PAPER, ...RETIRED]) paper[s] = { name: ALL[s]().name, stopped: !PAPER.includes(s), balance: E && warm && E.acct[s] != null ? E.acct[s] : S.config.paperBalance + S.paperTrades.filter((t) => t.strategy === s).reduce((a, t) => a + t.pnl, 0), ...metrics(S.paperTrades.filter((t) => t.strategy === s).slice().reverse(), S.config.paperBalance) };
   const open = E ? [...E.open.values()].filter((p) => !p.pending).map((p) => ({ strategy: p.strategy, sym: p.sym, side: p.side, entry: p.entry, sl: p.sl, tp: p.tp, lots: p.lots, t: p.t, replay: !p.live, risk: p.risk, note: TAINT[p.strategy + '@' + p.t] || undefined, ...(() => { const q = liveq(p.sym) || X.prices[p.sym]; if (!q) return { px: null, upnl: null }; const px = p.side === 'buy' ? q.bid : q.ask; return { px, upnl: E.usd(p.sym, (px - p.entry) * (p.side === 'buy' ? 1 : -1), p.lots, px) - (p.fee || 0) }; })() })) : [];
@@ -312,7 +314,7 @@ function snapshot() {
     last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const lq0 = liveq(s); const l0 = lq0 ? { px: (lq0.bid + lq0.ask) / 2, t: lq0.at } : (!ex && FEED_ON() && LIVE[s]); const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
     feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices, liveq: LIVEQ },
     live: (() => { const p = LD.status().plan; return { liveAllowed: LIVE_ALLOWED, dry: S.config.liveDry !== false, killed: !!S.config.killed, strategies: LD_LIB.LIVE_STRATS, enabled: LD_LIB.LIVE_STRATS.filter((k) => S.config.live && S.config.live[k]), plan: p ? { at: p.at, armed: p.armed, notes: p.notes, rows: p.rows.map((r) => ({ strategy: r.strategy, sym: r.sym, action: r.action, lots: r.lots, note: r.note, want: r.want && { side: r.want.side }, have: r.have && { side: r.have.side } })) } : null }; })(),
-    xmom: S.xmom ? BASKET.status() : null, testStart: S.testStart || null, config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
+    xmom: S.xmom ? BASKET.status() : null, dc10: DC.status(), testStart: S.testStart || null, config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
   };
 }
@@ -361,7 +363,7 @@ http.createServer(async (req, res) => {
     if (act === 'flatten') { try { const n = await LD.flatten(); c.killed = true; save(); return send(res, 200, { ok: true, closed: n }); } catch (e) { return send(res, 500, { error: e.message }); } }
     if (act === 'kill') { c.killed = !!b.killed; log('admin', c.killed ? 'Live trading stopped' : 'Live trading allowed'); save(); return send(res, 200, { ok: true }); }
     if (act === 'backtest') { const sets = SETS.includes(b.set) ? [b.set] : SETS; const m = Math.max(1, Math.min(60, Number(b.months) || 24)), cs = ['raw', 'stress'].includes(b.costs) ? b.costs : 'standard'; const started = sets.filter((k) => startBacktest(m, cs, k)); return send(res, started.length ? 200 : 409, started.length ? { ok: true, started } : { error: 'Backtest already running' }); }
-    if (act === 'reset') { S.xmom = null; S.paperTrades = []; S.decisions = []; if (X.feed !== 'none') { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; warmup().catch((e) => log('error', e.message)); } log('admin', 'Paper results reset'); save(); return send(res, 200, { ok: true }); }
+    if (act === 'reset') { S.xmom = null; S.dc10 = null; S.paperTrades = []; S.decisions = []; if (X.feed !== 'none') { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; warmup().catch((e) => log('error', e.message)); } log('admin', 'Paper results reset'); save(); return send(res, 200, { ok: true }); }
     return send(res, 404, { error: 'unknown' });
   }
   const fp = path.join(ROOT, 'public', url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).replace(/^([/\\]*\.\.)+/, ''));
@@ -382,6 +384,7 @@ http.createServer(async (req, res) => {
   setInterval(() => poll().catch(() => {}), 60000);
   setInterval(() => liveTick().catch(() => {}), 60000);
   // cross-coin basket test stopped on the clean start (2026-12-11); lib/xmom.js stays for research
+  DC.tick(); setInterval(() => DC.tick(), 5 * 60e3); // 10-coin 4h trend paper test: acts once per closed 4h bar, refreshes open-position prices in between
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
   }, 300000);

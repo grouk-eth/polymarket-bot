@@ -3,6 +3,10 @@
  "done": [
   {
    "d": "2026-12-11",
+   "t": "Batch 13 (owner asked for 1-2 trades a day; rules written before results): the 4h Donchian 20/10 + ADX + EMA200 rule on 10 coins. 4h: PASS (2372 trades 2020-2026 = 0.95 per day, win 32%, mean +0.24R after costs, t 3.13 on daily results, both halves positive, 9 of 10 coins positive; year 2025 was -19R; worst drawdown 71R). 1h version: FAIL (3.9 trades a day, mean 0.00R, costs eat it). The PASS is on paper as TEST account dc10: virtual account on Binance 4h bars, 0.25% risk per trade. Check: paper rule replayed on the data gives 2373 trades / 579R vs backtest 2372 / 579R. Weak points: the 10 coins are today's survivors, swap/funding not counted, Exness spreads on small coins not measured."
+  },
+  {
+   "d": "2026-12-11",
    "t": "BTC 4h Donchian 20/10 + ADX + EMA200 put on paper as a TEST account (owner order). 1% risk per trade, stop 2 x ATR, exit on the opposite 10-bar band. Check: the paper rule replayed on 2020-2026 data gives 215 entries vs 217 in the backtest. It does not join a running trade after a restart; it waits for the next fresh signal. Paper only, not part of the live plan."
   },
   {
@@ -168,6 +172,7 @@
  ],
  "pending": [
   "Forward test scorecard for the daily trend (fixed 2026-12-11, not to be changed later): judged on closed trades + open P/L, per account. Checkpoints at 3 and 6 months. STOP if any account is down more than 25% from start. Live decision needs: bot ran without a missed/duplicate signal, paper fills within 0.3% of the daily close, drawdown inside the backtest range (max ~35% at full size). NOTE: this rule makes only a few trades a year, so 3-6 months cannot prove profit; it only proves the bot executes the rule correctly.",
+  "dc10 (10-coin 4h trend) stop rule, fixed 2026-12-11: judged after 100 closed trades (about 3-4 months). STOP if the account is down 20% from start, or mean R is negative after 100 trades. Before any live use: measure real Exness spread + swap on each of the 10 coins (backtest assumed 0.20% per round trip, no swap).",
   "BTC 4h test stop rule (fixed 2026-12-11): judged after 30 closed trades or 12 months. STOP if the account is down 15% from start, or mean R is negative after 30 trades. The backtest pass was marginal (t 2.82, BTC only), so this account does not count toward the live decision until it has 30 trades.",
   "Add ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID to /etc/paperbot.env (owner does this; first real Jarvis API call untested)",
   "Gmail / social assistant stages 2-3: waiting for owner answers",
