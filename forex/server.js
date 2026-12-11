@@ -78,6 +78,7 @@ async function connectExness() {
     await ex.connect(); X.account = await ex.account();
     const inst = await ex.req('GET', `/v1/configuration/accounts/${ex.acc}/instruments`);
     const names = (inst.instruments || inst || []).map((i) => (typeof i === 'string' ? i : i.instrument || i.name)).filter(Boolean);
+    X.instNames = names;
     for (const s of Object.keys(SYMBOLS)) X.symbolMap[s] = names.find((n) => n === s) || names.find((n) => n.startsWith(s)) || s;
     X.status = 'connected'; X.error = null; log('exness', `Connected to account ${ex.acc}`);
   } catch (e) { X.status = 'error'; X.error = e.message; ex = null; log('error', `Exness: ${e.message}`); }
@@ -302,6 +303,16 @@ function startBacktest(months, costs, set) {
 const LD = LD_LIB.createLive({ S, save, log, getEx: () => ex, getOpen: () => (E ? [...E.open.values()] : []), getPrice: (sym) => { const q = X.prices[sym]; return q ? (q.bid + q.ask) / 2 : null; }, getSpread: (sym) => { const q = X.prices[sym]; return q && q.bid > 0 ? (q.ask - q.bid) / q.bid : null; }, symbolMap: X.symbolMap, conditionsOf: async (sym) => X.conditions[sym] || (X.conditions[sym] = await ex.conditions(sym)), contract: (sym) => SYMBOLS[sym].contract, fmt, liveAllowed: LIVE_ALLOWED });
 let ldSchemaLogged = false;
 async function liveTick() { if (!warm || !ex) return; const plan = await LD.pass(); const raw = LD.status().raw; if (raw && !ldSchemaLogged) { ldSchemaLogged = true; log('live', `broker snapshot keys: account_state[${Object.keys(raw.accountState || {}).join(',')}] position[${Object.keys((raw.positions || [])[0] || {}).join(',') || 'none yet'}]`); } return plan; }
+// Cost survey for the 10-coin test (read-only): what Exness really charges on each coin. Every 30 min it samples the bid/ask spread from the last 1-minute candle and keeps the
+// instrument conditions (swap, min lot...). The dc10 backtest ASSUMED 0.10% (BTC/ETH) / 0.20% (others) per round trip and no swap; this measures it. No orders, no account data shown.
+async function coinSurvey() { if (!ex || !X.instNames) return; S.coinCost = S.coinCost || {};
+  for (const c of DC_LIB.COINS) { try { const base = c + 'USD'; const inst = X.instNames.find((n) => n === base) || X.instNames.find((n) => n.startsWith(base)); const r = S.coinCost[c] = S.coinCost[c] || { n: 0, sum: 0, max: 0 };
+      if (!inst) { r.inst = null; continue; } r.inst = inst;
+      if (!r.cond) { const k = await ex.conditions(inst); r.cond = Object.fromEntries(Object.entries(k || {}).filter(([, v]) => v == null || typeof v !== 'object').slice(0, 40)); }
+      const to = new Date(), bars = await ex.candles(inst, new Date(to.getTime() - 180000), to), b = bars[bars.length - 1];
+      if (b && b.bc > 0) { const sp = (b.ac - b.bc) / b.bc; r.n++; r.sum += sp; r.max = Math.max(r.max, sp); r.last = sp; r.t = Date.now(); }
+    } catch (e) { (S.coinCost[c] = S.coinCost[c] || { n: 0, sum: 0, max: 0 }).err = e.message.slice(0, 120); } }
+  save(); }
 // ---------- API ----------
 function snapshot() {
   const paper = {};
@@ -314,7 +325,7 @@ function snapshot() {
     last: Object.fromEntries(ACTIVE.map((s) => { const c = candles(s); const b = c.bars[c.bars.length - 1]; const p = b && c.bars[Math.max(0, c.bars.length - 97)]; const lq0 = liveq(s); const l0 = lq0 ? { px: (lq0.bid + lq0.ask) / 2, t: lq0.at } : (!ex && FEED_ON() && LIVE[s]); const lv = l0 && Date.now() - l0.t < (SYMBOLS[s].src === 'crypto' ? 30e3 : 180e3) ? l0 : null; const px = lv ? lv.px : b && b.c; return [s, b ? { c: px, t: b.t, sp: b.sp, chg: (px - p.c) / p.c * 100, src: c.src, live: !!lv, lt: lv ? lv.t : null } : null]; })),
     feed: X.feed, exness: { status: X.status, error: X.error, account: X.account ? { id: X.account.account_id, currency: X.account.currency, leverage: X.account.leverage } : null, prices: X.prices, liveq: LIVEQ },
     live: (() => { const p = LD.status().plan; return { liveAllowed: LIVE_ALLOWED, dry: S.config.liveDry !== false, killed: !!S.config.killed, strategies: LD_LIB.LIVE_STRATS, enabled: LD_LIB.LIVE_STRATS.filter((k) => S.config.live && S.config.live[k]), plan: p ? { at: p.at, armed: p.armed, notes: p.notes, rows: p.rows.map((r) => ({ strategy: r.strategy, sym: r.sym, action: r.action, lots: r.lots, note: r.note, want: r.want && { side: r.want.side }, have: r.have && { side: r.have.side } })) } : null }; })(),
-    xmom: S.xmom ? BASKET.status() : null, dc10: DC.status(), testStart: S.testStart || null, config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
+    xmom: S.xmom ? BASKET.status() : null, dc10: DC.status(), coinCost: S.coinCost || null, testStart: S.testStart || null, config: S.config, paper, open, paperTrades: S.paperTrades.slice(0, 150), liveTrades: S.liveTrades.slice(0, 50), decisions: S.decisions.slice(0, 120),
     backtest: Object.fromEntries([['running', Object.fromEntries(SETS.map((k) => [k, !!workers[k]]))], ['progress', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-progress-${k}.json`)]))], ['result', Object.fromEntries(SETS.map((k) => [k, readJSON(`backtest-${k}.json`)]))]]),
   };
 }
@@ -384,6 +395,7 @@ http.createServer(async (req, res) => {
   setInterval(() => poll().catch(() => {}), 60000);
   setInterval(() => liveTick().catch(() => {}), 60000);
   // cross-coin basket test stopped on the clean start (2026-12-11); lib/xmom.js stays for research
+  coinSurvey().catch(() => {}); setInterval(() => coinSurvey().catch(() => {}), 30 * 60e3);
   DC.tick(); setInterval(() => DC.tick(), 5 * 60e3); // 10-coin 4h trend paper test: acts once per closed 4h bar, refreshes open-position prices in between
   setInterval(() => { // key added later: switch from Yahoo to Exness prices
     if (!ex) connectExness().then(() => { if (ex) { Object.keys(lastBar).forEach((k) => delete lastBar[k]); for (const k of Object.keys(C15)) delete C15[k]; return warmup(); } }).catch(() => {});
