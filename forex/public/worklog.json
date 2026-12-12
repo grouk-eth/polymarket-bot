@@ -2,6 +2,10 @@
  "updated": "2026-12-11",
  "done": [
   {
+   "d": "2026-12-12",
+   "t": "Batch 14 (owner wants scalping / more trades; rules and verdict cost 0.04% fixed before results): the trend rule on BTC+ETH at 15m and 1h. 15m: FAIL (3.1 trades a day, mean 0.00R, t 0.04; no edge even at 0.01% cost, t 1.6; second half negative). 1h: FAIL the bar but positive (0.8 trades a day, 2007 trades, mean +0.14R, t 2.2, both halves equal, 6 of 7 years positive; even at zero cost t is 2.6). Conclusion: faster = weaker; nothing that scalps passes. At the owner's wish for activity the 1h version is on paper as account dbtc1h, clearly marked BELOW THE BAR, 0.25% risk per trade, never live unless it earns it. Note: real Exness cost on crypto is still unconfirmed (quoted spread looked constant; commission unknown)."
+  },
+  {
    "d": "2026-12-11",
    "t": "Owner decision: stay on Exness. Live plan is therefore BTC + ETH only: daily trend (long-or-flat) + the 4h Donchian/ADX rule. The 4h paper account on Exness prices now trades ETH as well as BTC (1% risk per trade). BTC+ETH 4h backtest, same code as paper: 455 trades 2020-2026 (67 a year), win-adjusted mean +0.49R, t 3.13, every year positive, worst drawdown 17.5R. Caveat: this pair was picked after seeing the 10-coin result, so it is weaker evidence than a fresh test. The 10-coin account stays on paper as research only."
   },
@@ -180,6 +184,7 @@
  ],
  "pending": [
   "Go-live path on Exness (BTC+ETH): 1) 4h paper account reaches 30 closed trades with positive mean R, 2) live executor extended to the 4h rule (today it only handles the daily long-or-flat rule), 3) first real order tested with the smallest lot, watched together, 4) confirm the swap unit on long positions. Live only on the owner's explicit order.",
+  "dbtc1h (1h trend, below the bar) rule, fixed 2026-12-12: judged after 100 closed trades (about 4 months). STOP if down 12% from start or mean R negative after 100 trades. Not eligible for live before that.",
   "Forward test scorecard for the daily trend (fixed 2026-12-11, not to be changed later): judged on closed trades + open P/L, per account. Checkpoints at 3 and 6 months. STOP if any account is down more than 25% from start. Live decision needs: bot ran without a missed/duplicate signal, paper fills within 0.3% of the daily close, drawdown inside the backtest range (max ~35% at full size). NOTE: this rule makes only a few trades a year, so 3-6 months cannot prove profit; it only proves the bot executes the rule correctly.",
   "dc10 (10-coin 4h trend) stop rule, fixed 2026-12-11: judged after 100 closed trades (about 3-4 months). STOP if the account is down 20% from start, or mean R is negative after 100 trades. Before any live use: measure real Exness spread + swap on each of the 10 coins (backtest assumed 0.20% per round trip, no swap).",
   "BTC 4h test stop rule (fixed 2026-12-11): judged after 30 closed trades or 12 months. STOP if the account is down 15% from start, or mean R is negative after 30 trades. The backtest pass was marginal (t 2.82, BTC only), so this account does not count toward the live decision until it has 30 trades.",

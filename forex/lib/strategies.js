@@ -235,7 +235,7 @@ function ddonch() {
 // Entry on the closed 4h bar: close above the previous 20-bar high, above EMA200, ADX(14) > 22 -> long (short mirrored). Stop 2 x ATR(14) from the signal close, no target.
 // Exit: flat at the next open after a close beyond the opposite 10-bar band. Sized by the desk's normal risk % per trade (1R = the stop distance), like the backtest.
 // After a restart the rule state is rebuilt from the seeded 4h bars, but it does NOT join a trade that is already running by the rule: it waits for the next fresh signal.
-function dbtc4h() {
+function dbtc4h(tf = 240, id = 'dbtc4h', name = 'BTC+ETH 4h Donchian 20/10 + ADX (TEST)', rs = 1) {
   return (sym) => {
     const bars = []; let lastT = -Infinity, pos = null, last = 0, e = null, n = 0, trA = 0, pdA = 0, mdA = 0, atr = null, adx = null, dxS = 0, dxN = 0; const K = 2 / 201, N = 14;
     const ext = (len, f, init) => { let m = init; for (let k = bars.length - len; k < bars.length; k++) m = f(m, bars[k]); return m; };
@@ -248,9 +248,9 @@ function dbtc4h() {
         if (pos && (pos.d > 0 ? b.l <= pos.sl : b.h >= pos.sl)) pos = null; // the rule's own view of the stop (the engine handles the real one on 1-minute bid/ask)
         if (last && (last > 0 ? b.c < ll10 : b.c > hh10)) { pos = null; last = 0; out = { flat: true }; }
         else if (!pos && n > 220 && adx != null && adx > 22) { const d = b.c > hh20 && b.c > e ? 1 : b.c < ll20 && b.c < e ? -1 : 0;
-          if (d) { const sl = b.c - d * 2 * atr; pos = { d, sl }; last = d; out = { side: d > 0 ? 'buy' : 'sell', sl, tp: d > 0 ? b.c * 10 : b.c * 0.1, reverse: true }; } } }
+          if (d) { const sl = b.c - d * 2 * atr; pos = { d, sl }; last = d; out = { side: d > 0 ? 'buy' : 'sell', sl, tp: d > 0 ? b.c * 10 : b.c * 0.1, reverse: true, riskScale: rs }; } } }
       bars.push(b); if (bars.length > 40) bars.shift(); return out || {}; };
-    return { id: 'dbtc4h', name: 'BTC+ETH 4h Donchian 20/10 + ADX (TEST)', tf: 240, seed(rows) { for (const b of rows) take(b); }, state: () => ({ n, pos, last, atr, adx, ema: e }),
+    return { id, name, tf, seed(rows) { for (const b of rows) take(b); }, state: () => ({ n, pos, last, atr, adx, ema: e }),
       onBar(b) { if (sym !== 'BTCUSD' && sym !== 'ETHUSD') return null; const o = take(b); return o && (o.side || o.flat) ? o : null; } };
   };
 }
@@ -259,8 +259,10 @@ const lfOf = (base, id, name) => (sym) => { const st = base(sym), o = st.onBar; 
 const ALL = { trend, london, meanrev, scalp, trendfix, tsmom60: tsmom(60), tsmom120: tsmom(120), trend15: trendTf(15, 'trend15', 'Trend breakout 15m (gold)'), trend30: trendTf(30, 'trend30', 'Trend breakout 30m (gold)'), trend5: trendScaled(5, 12, 'trend5', 'Trend breakout 5m, hour-scaled (gold)'),
   xpierce60: patPaper('xpierce60', 'piercing60', 'Piercing / dark cloud 60m (gold, TEST)'), xsoldiers15: patPaper('xsoldiers15', 'soldiers15', 'Three soldiers / crows 15m (gold, TEST)'), xdouble60: patPaper('xdouble60', 'doubletb60', 'Double top / bottom 60m (gold, TEST)'), xrandom60: patPaper('xrandom60', 'rnd60_2', 'Random entries 60m (gold, CONTROL)'), xovl: ovPaper('xovl', 'Overnight long 50/100 pips (gold, TEST)'), dtrend60: dtrend(60), ddonch55: ddonch(),
   dtrend60lf: lfOf(dtrend(60), 'dtrend60lf', 'Daily trend 60d, long-or-flat (BTC/ETH, TEST)'), ddonch55lf: lfOf(ddonch(), 'ddonch55lf', 'Daily Donchian 55/20, long-or-flat (BTC/ETH, TEST)'), dbtc4h: dbtc4h(),
+  // Same rule on 1-hour bars (research batch 14): about 0.8 trades a day, mean +0.14R, t 2.2 - BELOW the pass bar (2.8). On paper only because the owner wants a faster test; 0.25% risk per trade (backtest drawdown 49R).
+  dbtc1h: dbtc4h(60, 'dbtc1h', 'BTC+ETH 1h Donchian 20/10 + ADX (TEST, below the bar)', 0.25),
   jarvis: () => ({ id: 'jarvis', name: 'JARVIS AI agent (gold, TEST)', tf: 60, onBar() { return null; } }) }; // signals come from jarvis.js through the server, not from candles here
-const NOBT = ['dbtc4h', 'dtrend60lf', 'ddonch55lf', 'tsmom60', 'tsmom120', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55', 'jarvis']; // paper-only: left out of the 1-minute backtests (daily ones have their own research script; the gold trend variants were tested by tfxau.js)
+const NOBT = ['dbtc1h', 'dbtc4h', 'dtrend60lf', 'ddonch55lf', 'tsmom60', 'tsmom120', 'trend15', 'trend30', 'trend5', 'xpierce60', 'xsoldiers15', 'xdouble60', 'xrandom60', 'xovl', 'dtrend60', 'ddonch55', 'jarvis']; // paper-only: left out of the 1-minute backtests (daily ones have their own research script; the gold trend variants were tested by tfxau.js)
 const DAILY = ['tsmom60', 'tsmom120']; // paper only: validated by a separate daily research script, not by the 1-minute backtest
 // 8) Research only: the London 4pm currency-fix pattern (documented in the literature: the dollar tends to rise into the fix and
 // fall after it). Two legs, fixed before looking at any result: PRE = long USD from 15:30 to 15:58 London time; POST = short USD from
@@ -290,7 +292,7 @@ const RESEARCH = { mom5: mom(5), mom15: mom(15), mom30: mom(30), fixpre: fixleg(
   ctl10: fixleg(true, 10 * 60 + 30, 'ctl10', 'Control: long USD 10:30'), ctl13: fixleg(true, 13 * 60 + 30, 'ctl13', 'Control: long USD 13:30'), ctl19: fixleg(true, 19 * 60 + 30, 'ctl19', 'Control: long USD 19:30') };
 // Strategies the paper engine runs. Only what survived the research stays; the rest are stopped (their history stays visible).
 const RETIRED = []; // clean start 2026-12-11: the stopped gold accounts are no longer shown (their history is in data/state-archive-*.json)
-const PAPER = ['dtrend60', 'ddonch55', 'dtrend60lf', 'ddonch55lf', 'dbtc4h', 'jarvis']; // clean start 2026-12-11 (owner): only the backtest-validated BTC/ETH daily trend stays on paper (+ the dormant AI account). Earlier list: // gold only (the daily tsmom60/tsmom120 were taken out of paper on request; their code and research stay) // trend runs on gold only in paper (see PAPER_ONLY): it was the one 1-minute-engine strategy that held up on gold in the research tests
+const PAPER = ['dtrend60', 'ddonch55', 'dtrend60lf', 'ddonch55lf', 'dbtc4h', 'dbtc1h', 'jarvis']; // clean start 2026-12-11 (owner): only the backtest-validated BTC/ETH daily trend stays on paper (+ the dormant AI account). Earlier list: // gold only (the daily tsmom60/tsmom120 were taken out of paper on request; their code and research stay) // trend runs on gold only in paper (see PAPER_ONLY): it was the one 1-minute-engine strategy that held up on gold in the research tests
 
 // 9) Research only: three Smart-Money-Concepts ideas turned into mechanical rules (numbers fixed before any result, no tuning).
 // All on closed bars (mid prices), liquid hours only (07-17 UTC, crypto to 21), SL just beyond the zone/wick, TP = 2R, 48-bar time stop,
@@ -360,5 +362,5 @@ function smc(kind, tf) {
 }
 
 const FIXSET = ['fixpre', 'fixpost', 'ctl10', 'ctl13', 'ctl19']; // run on the 24-month Dukascopy FX set (the older strategies already failed there / on Exness data)
-const PAPER_ONLY = { xpierce60: ['XAUUSD'], xsoldiers15: ['XAUUSD'], xdouble60: ['XAUUSD'], xrandom60: ['XAUUSD'], xovl: ['XAUUSD'], dtrend60: ['BTCUSD', 'ETHUSD'], ddonch55: ['BTCUSD', 'ETHUSD'], dtrend60lf: ['BTCUSD', 'ETHUSD'], ddonch55lf: ['BTCUSD', 'ETHUSD'], dbtc4h: ['BTCUSD', 'ETHUSD'], jarvis: ['XAUUSD'] }; // symbols a paper strategy may trade; others stay out
+const PAPER_ONLY = { xpierce60: ['XAUUSD'], xsoldiers15: ['XAUUSD'], xdouble60: ['XAUUSD'], xrandom60: ['XAUUSD'], xovl: ['XAUUSD'], dtrend60: ['BTCUSD', 'ETHUSD'], ddonch55: ['BTCUSD', 'ETHUSD'], dtrend60lf: ['BTCUSD', 'ETHUSD'], ddonch55lf: ['BTCUSD', 'ETHUSD'], dbtc4h: ['BTCUSD', 'ETHUSD'], dbtc1h: ['BTCUSD', 'ETHUSD'], jarvis: ['XAUUSD'] }; // symbols a paper strategy may trade; others stay out
 module.exports = { RISKCFG, FIXSET, ALL, PAPER, RETIRED, PAPER_ONLY, ALLX: { ...ALL, ...RESEARCH }, DAILY, NOBT, BT: Object.fromEntries(Object.entries(ALL).filter(([k]) => !NOBT.includes(k))) };
